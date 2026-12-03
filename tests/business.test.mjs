@@ -31,16 +31,19 @@ const plain = (x) => (x === undefined || typeof x === 'number' ? x : JSON.parse(
 const eq = (a, b, msg) => { assert.deepStrictEqual(plain(a), plain(b), msg); checks++; };
 
 /* ---------- the bank and the quick items ---------- */
-eq(QS.length, 100, '100 questions');
-eq(QS.reduce((s, q) => s + q.marks, 0), 435, '435 marks');
+eq(QS.length, 123, '123 questions');
+eq(QS.reduce((s, q) => s + q.marks, 0), 521, '521 marks');
 ok(QS.every((q) => !('ms' in q) && !('pts' in q) && !('notes' in q)), 'no markscheme in the site');
 ok(QS.every((q) => BQ.CT[q.ct]), 'every command term is known');
-eq(QS.filter((q) => q.hl).map((q) => q.n), [86, 87], 'HL questions');
+eq(QS.filter((q) => q.hl).map((q) => q.n), [86, 87, 122], 'HL questions');
 ok(QS.filter((q) => BQ.hasCase(q)).length >= 5, 'cases are detected');
-ok(BQ.questionText(QS.find((q) => q.n === 73)).includes('Small | 2,000 | $6,000 | $2.00'), 'tables become text rows');
+ok(BQ.questionText(QS.find((q) => q.n === 113)).includes('B | Ready-to-drink iced teas sold in its own shops | €1.5m | +30%'), 'tables become text rows');
+ok(!BQ.hasCase(QS.find((q) => q.n === 101)) && BQ.hasCase(QS.find((q) => q.n === 103)) && BQ.hasCase(QS.find((q) => q.n === 114)), 'short exam items: no case vs case');
+ok(QS.filter((q) => q.marks === 2 && q.ct === 'State').length >= 10, 'plenty of exam-style State [2] items');
 
-eq(QUICK.items.length, 76, '76 quick items');
-eq(QUICK.gens.length, 6, '6 generators');
+eq(QUICK.items.length, 85, '85 quick items');
+eq(QUICK.gens.map((g) => g.id), ['g-av', 'g-ev'], 'only Unit 1 calculations: added value, HL decision tree');
+ok(!QUICK.items.some((it) => /fixed or variable|dividend per share|average cost per unit/i.test(it.q)), 'no Unit 3 cost or dividend items');
 const ids = new Set();
 for (const it of QUICK.items) {
   ok(!ids.has(it.id), 'unique id ' + it.id); ids.add(it.id);
@@ -77,6 +80,9 @@ eq(BQ.wordRange({ marks: 4, ao: 2 }), [50, 120]);
 eq(BQ.wordRange({ marks: 4, ao: 3 }), [120, 240]);
 eq(BQ.wordRange({ marks: 10, ao: 3 }), [300, 600]);
 eq(BQ.wordRange({ marks: 6, ao: 2 }), [180, 360]);
+eq(BQ.wordRange({ marks: 2, ao: 1, ct: 'State' }), [4, 20], 'State two features: a line per point');
+eq(BQ.wordRange({ marks: 2, ao: 4, ct: 'Calculate' }), [4, 20]);
+eq([BQ.wordsPerMark({ ct: 'State' }), BQ.wordsPerMark({ ct: 'Explain' })], [2, 5]);
 eq(BQ.words('  one two\nthree  '), 3);
 
 /* ---------- spaced repetition ---------- */
@@ -129,7 +135,7 @@ const c2 = child();
 QS.forEach((x, i) => c2.attempts.push(attempt(x.n, NOW - DAY + i * 1000, x.marks))); // all full marks, recent
 eq(BQ.nextQuestion(c2, QS, { now: NOW }), 1, 'oldest practised next');
 c2.settings.hl = false;
-ok(BQ.stats(c2, QS, NOW).total === 98, 'HL off: 98 questions in scope');
+ok(BQ.stats(c2, QS, NOW).total === 120, 'HL off: 120 questions in scope');
 
 /* ---------- statistics leave pending answers out ---------- */
 const s = BQ.stats(c, QS, NOW);
@@ -154,7 +160,7 @@ for (let i = 0; i < 200; i++) {
   const set = BQ.makeQuick(kid, QUICK, {});
   eq(set.length, 10, 'ten tasks');
   const nums = set.filter((t) => t.kind === 'num').length;
-  ok(nums === 3, '3 calculations, got ' + nums);
+  ok(nums === 1, '1 calculation, got ' + nums);
   ok(new Set(set.filter((t) => t.kind !== 'num').map((t) => t.id)).size === set.filter((t) => t.kind !== 'num').length, 'no repeats');
 }
 kid.settings.hl = false;
@@ -215,7 +221,7 @@ const merged = SQ.storage.merge(fam, fam);
 const size = JSON.stringify(merged).length;
 ok(size < 800000, 'whole state fits in one Firestore document: ' + size);
 const mb = merged.children[0];
-eq(mb.attempts.length, 401, 'every attempt is kept (old ones slimmed to their score)');
+eq(mb.attempts.length, QS.length * 4 + 1, 'every attempt is kept (old ones slimmed to their score)');
 ok(mb.attempts.some((a) => a.slim) && mb.attempts.filter((a) => a.slim).every((a) => a.text === '' && a.mark && Number.isFinite(a.mark.score)), 'slimmed attempts keep their score');
 const stB = BQ.questionStatus(mb, QS, NOW);
 ok(QS.every((x) => stB[x.n].last && !stB[x.n].last.slim && stB[x.n].last.text === long), 'the latest marked answer keeps its text and feedback');
