@@ -19,10 +19,18 @@
 
   /** Rough length to aim for: AO1/AO2 marks×12…30 words; AO3 or 6+ marks: marks×30…60. */
   BQ.wordRange = function (q) {
+    if (BQ.brief(q)) return [q.marks * 2, Math.max(15, q.marks * 10)];
     const deep = q.ao === 3 || q.marks >= 6;
     const r = function (x) { return Math.max(10, Math.round(x / 10) * 10); };
     return deep ? [r(q.marks * 30), r(q.marks * 60)] : [r(q.marks * 12), r(q.marks * 30)];
   };
+
+  /**
+   * Short-answer items whose full-mark answer is a few words per mark: "State two
+   * features…" [2] or a calculation. Words per mark for the too-short cap.
+   */
+  BQ.brief = function (q) { return q.ct === 'State' || q.ct === 'Calculate'; };
+  BQ.wordsPerMark = function (q) { return BQ.brief(q) ? 2 : 5; };
 
   /** "$1,234.50", "−12", " 3 400 " -> number; NaN if it isn't one. */
   BQ.parseNumber = function (s) {
@@ -158,9 +166,10 @@
     const taken = {};
     missed.forEach(function (x) { taken[x.id] = true; });
 
+    // Unit 1 has few calculations (added value; HL decision trees), so one per set.
     const gens = QUICK.gens.filter(ok);
     const rest = [];
-    const nGen = gens.length ? Math.min(3, size - out.length) : 0;
+    const nGen = gens.length ? Math.min(1, size - out.length) : 0;
     for (let i = 0; i < nGen; i++) {
       const g = gens[(i + Math.floor(rand() * gens.length)) % gens.length];
       const made = g.make();

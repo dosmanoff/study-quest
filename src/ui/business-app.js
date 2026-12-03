@@ -410,7 +410,7 @@
       '<p>' + esc(ct.what) + '</p><p class="ct-tip">' + esc(ct.tip) + '</p>' +
       '<p class="muted small">Aim for roughly ' + wr[0] + '–' + wr[1] + ' words for ' + plural(q.marks, 'mark', 'marks') + '.</p></div>' +
       '<label class="answer-box"><span class="eyebrow">Your answer</span>' +
-      '<textarea id="ans" rows="' + Math.min(18, 6 + q.marks) + '" spellcheck="true" placeholder="Write your answer in full sentences…">' + esc(text) + '</textarea></label>' +
+      '<textarea id="ans" rows="' + Math.min(18, 6 + q.marks) + '" spellcheck="true" placeholder="' + (BQ.brief(q) ? (q.ct === 'Calculate' ? 'Show every step of the working and the units…' : 'One short line per point…') : 'Write your answer in full sentences…') + '">' + esc(text) + '</textarea></label>' +
       '<div class="ans-foot"><span class="small" id="wc"></span><span class="muted small" id="saved-note"></span></div>' +
       '<div class="actions"><button class="btn primary big" data-act="submit">Submit for marking</button>' +
       '<button class="btn ghost" data-act="write-next" data-subs="' + esc(subsAttr(args.subs)) + '" data-skip="' + q.n + '">Different question</button></div>' +

@@ -130,8 +130,9 @@ export function cleanMark(m, q, text, model) {
   score = Math.max(0, Math.min(q.marks, Math.round(score)));
   const flags = arr(m.flags, 5, 40).filter((f) => /^[a-z][a-z_]{2,39}$/.test(f));
   const words = BQ.words(text);
-  if (words < q.marks * 5 && score > Math.floor(words / 5)) {
-    score = Math.floor(words / 5);
+  const per = BQ.wordsPerMark(q); // "State two features" needs only a few words
+  if (words < q.marks * per && score > Math.floor(words / per)) {
+    score = Math.floor(words / per);
     flags.push('too_short');
   }
   if (looksLikeInstructions(text) && flags.indexOf('instructions_in_answer') === -1) flags.push('instructions_in_answer');

@@ -25,13 +25,13 @@
   BQ.CT = {
     Define: {
       ao: 1, what: 'Give the precise meaning of a word, phrase, concept or physical quantity.',
-      tip: 'One or two precise sentences with the right technical terms. No examples needed unless asked.',
-      rule: 'A precise, technically correct meaning is required. Vague everyday wording earns at most half the marks. Examples are not needed unless the question asks for them.',
+      tip: 'One or two precise sentences with both key elements (e.g. economies of scale: output grows AND average cost falls). An example is not a definition.',
+      rule: 'A precise, technically correct meaning is required: [1] for a partial definition, full marks only when both key elements are there. Vague everyday wording earns at most half the marks. An example on its own earns nothing, and so does a circular definition that repeats the term. No application is needed.',
     },
     State: {
       ao: 1, what: 'Give a specific name, value or other brief answer without explanation or calculation.',
-      tip: 'Short and exact.',
-      rule: 'Brief, specific answers; no explanation is needed or rewarded.',
+      tip: 'Short and exact: one line per point, no explanation. Make sure your two points are two different ideas.',
+      rule: 'Brief, specific answers: [1] per valid point; no explanation or application is needed or rewarded. Two points that are really the same idea (e.g. limited liability and separate legal entity) earn [1] only. A point of the wrong kind (a feature where an advantage was asked, the franchisee’s view where the franchisor’s was asked) earns nothing.',
     },
     Outline: {
       ao: 1, what: 'Give a brief account or summary.',
@@ -60,8 +60,8 @@
     },
     Explain: {
       ao: 2, what: 'Give a detailed account including reasons or causes.',
-      tip: 'Use chains of reasoning: “because… so… which means…”.',
-      rule: 'Each point needs a cause and a consequence (a chain of reasoning: because… so… which means…). A bare list of points without reasons earns AT MOST HALF the marks.',
+      tip: 'Use chains of reasoning: “because… so… which means…”. If there is a case, use its facts and figures in every point.',
+      rule: 'Each point needs a cause and a consequence (a chain of reasoning: because… so… which means…). A bare list of points without reasons earns AT MOST HALF the marks. When the question gives a case, full marks for a point need application to it: on a 2-mark question [2] cannot be awarded without application, and copying words from the case or naming the business is not application.',
     },
     Analyse: {
       ao: 3, what: 'Break down in order to bring out the essential elements or structure.',
@@ -99,14 +99,14 @@
   BQ.MARKBANDS = [
     { band: '0', text: 'The work does not reach a standard described by the descriptors below.' },
     { band: '1–2', text: 'Little understanding of the demands of the question. Few business terms, little or no application to the case, mostly descriptive or irrelevant.' },
-    { band: '3–4', text: 'Some understanding of the question. Some relevant knowledge and terms, limited application to the case, largely descriptive or one-sided.' },
-    { band: '5–6', text: 'Understanding of most of the question. Relevant knowledge and terms, some application and some analysis, but the answer is unbalanced or has no real conclusion.' },
-    { band: '7–8', text: 'Good understanding. Relevant knowledge and terms used appropriately, balanced analysis applied to the case, a conclusion that is only partly supported.' },
-    { band: '9–10', text: 'Good understanding of all of the question. Thorough, balanced and well applied, with evaluation leading to a well-substantiated judgement.' },
+    { band: '3–4', text: 'Some understanding of the question. Some relevant knowledge and terms, partly accurate. Superficial use of the case (often only the name of the business). Arguments are not substantiated, or only one side is given.' },
+    { band: '5–6', text: 'Understanding of most of the question. Relevant knowledge and terms, mostly accurate. Some use of the case beyond names. Arguments are substantiated but mostly one-sided.' },
+    { band: '7–8', text: 'Good understanding. Relevant knowledge and terms used accurately, the case and its figures used throughout. Balanced, substantiated arguments, but the conclusion is only partly supported or the limits of the information are not explained.' },
+    { band: '9–10', text: 'Good understanding of all of the question. Accurate knowledge, the case and its figures integrated throughout, balanced and well-substantiated arguments, a clear conclusion, AND an explanation of the limitations of the information in the case.' },
   ];
 
   /** Named cases in the bank plus typical case wording. */
-  const CASE_RE = /Thomas Cook|United Airlines|GreenRide|VoltCell|Lumen|[A-Z][a-z]+ ?(Ltd|plc|Inc|Cook|Airlines)\b|ride-hailing|bakery|café|supermarket|airport|restaurant|logistics|furniture|non-profit|soft-drink|clothing shop|juice producer|street stall/i;
+  const CASE_RE = /Thomas Cook|Marta|Lucía|Pétalo|Kumo|airline|United Airlines|GreenRide|VoltCell|Lumen|[A-Z][a-z]+ ?(Ltd|plc|Inc|Cook|Airlines)\b|ride-hailing|bakery|café|supermarket|airport|restaurant|logistics|furniture|non-profit|soft-drink|clothing shop|juice producer|street stall/i;
 
   /** Plain text of a question, with tables as "a | b | c" rows. */
   BQ.questionText = function (q) {
