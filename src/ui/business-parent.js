@@ -204,7 +204,7 @@
     const session = BQ.config && BQ.config.marking === 'session';
     return '<section class="p-sec"><h2>Waiting for marking</h2>' +
       '<p class="muted small">' + (session
-        ? 'Answers are marked by Claude against the markscheme in a Claude Code session that checks the queue about once an hour. To get one marked sooner, ask that session to mark now.'
+        ? 'Answers are marked by Claude against the markscheme in a Claude Code session: when you write “проверь” in that session, and once every evening at about 21:15 (Madrid time).'
         : 'Answers are marked by Claude against the markscheme by a GitHub job (started every 10 minutes by Home Assistant, or by GitHub’s own schedule, which can lag by hours).') +
       ' Until then they don’t count anywhere, and the student can’t see the model answer.</p>' +
       list + status +

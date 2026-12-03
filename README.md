@@ -166,7 +166,7 @@ Firestore тот же, что у Study Quest (`study-quest-1b14b`), правил
 
 ### Проверка без API: облачная сессия Claude Code
 
-Если на аккаунте API нет денег, проверяет облачная сессия Claude Code. В `marker/config.json` для этого стоит `"apiMarking": false`: задание на GitHub тогда ничего не делает, а в `src/subjects/business/config.js` стоит `marking: 'session'`, поэтому сайт и панель родителя говорят «about once an hour» и не показывают кнопку «Mark now».
+Если на аккаунте API нет денег, проверяет облачная сессия Claude Code. В `marker/config.json` для этого стоит `"apiMarking": false`: задание на GitHub тогда ничего не делает, а в `src/subjects/business/config.js` стоит `marking: 'session'`, поэтому сайт и панель родителя говорят, что ответы проверяют по запросу родителя («проверь» в сессии) и каждый вечер около 21:15 по Мадриду, и не показывают кнопку «Mark now».
 
 Сессия раз в час (по своему расписанию) делает:
 
