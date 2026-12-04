@@ -27,6 +27,8 @@ eq([short.score, short.flags], [2, ['too_short']], 'under marks×5 words: at mos
 eq(cleanMark({ score: 1 }, Q(3), 'Sole trader: one owner, unlimited liability, keeps all profit.').flags, [], 'no flag when the score is already under the cap');
 eq(Q(107).ct, 'State');
 eq([cleanMark({ score: 2 }, Q(107), 'Limited liability. Shares traded on a stock exchange.').score, cleanMark({ score: 2 }, Q(107), 'Limited liability. Shares traded on a stock exchange.').flags], [2, []], 'State [2]: 8 words can earn full marks');
+eq(cleanMark({ score: 4 }, Q(80), 'A) Backward vertical B) Horizontal C) Forward vertical D) Conglomerate').score, 4, 'Identify: one term per item is not too short');
+eq(cleanMark({ score: 3 }, Q(10), 'a Primary b Secondary c Tertiary d Quaternary e Primary f Secondary').score, 3, 'Classify: one word per item is not too short');
 eq([cleanMark({ score: 2 }, Q(107), 'Shares.').score, cleanMark({ score: 2 }, Q(107), 'Shares.').flags], [0, ['too_short']], 'State [2]: one word is still capped');
 for (const junk of [null, undefined, 'text', [], {}, { score: null }, { score: '' }, { score: 'lots' }, { points: [] }]) {
   eq(cleanMark(junk, Q(1), long), null, 'junk -> null: ' + JSON.stringify(junk));
