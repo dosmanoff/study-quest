@@ -27,9 +27,10 @@
 
   /**
    * Short-answer items whose full-mark answer is a few words per mark: "State two
-   * features…" [2] or a calculation. Words per mark for the too-short cap.
+   * features…" [2], a calculation, or picking a category for each item
+   * (Classify, Identify). Words per mark for the too-short cap.
    */
-  BQ.brief = function (q) { return q.ct === 'State' || q.ct === 'Calculate'; };
+  BQ.brief = function (q) { return ['State', 'Calculate', 'Classify', 'Identify'].indexOf(q.ct) !== -1; };
   BQ.wordsPerMark = function (q) { return BQ.brief(q) ? 2 : 5; };
 
   /** "$1,234.50", "−12", " 3 400 " -> number; NaN if it isn't one. */

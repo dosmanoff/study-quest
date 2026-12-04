@@ -83,6 +83,7 @@ eq(BQ.wordRange({ marks: 6, ao: 2 }), [180, 360]);
 eq(BQ.wordRange({ marks: 2, ao: 1, ct: 'State' }), [4, 20], 'State two features: a line per point');
 eq(BQ.wordRange({ marks: 2, ao: 4, ct: 'Calculate' }), [4, 20]);
 eq([BQ.wordsPerMark({ ct: 'State' }), BQ.wordsPerMark({ ct: 'Explain' })], [2, 5]);
+eq([BQ.wordsPerMark({ ct: 'Classify' }), BQ.wordsPerMark({ ct: 'Identify' })], [2, 2], 'one word per item is a full answer');
 eq(BQ.words('  one two\nthree  '), 3);
 
 /* ---------- spaced repetition ---------- */
