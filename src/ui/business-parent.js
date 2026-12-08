@@ -196,7 +196,7 @@
     const list = s.pending.length
       ? '<ul class="hist">' + s.pending.map(function (a) {
         const q = BY_N[a.n];
-        return '<li><span class="h-when muted">' + ui.when(a.ts) + '</span><span class="h-what"><b>' + esc(ui.qLabel(q, a.n)) + '</b> ' + esc(q ? q.ct : '') + ' · ' + ui.plural(a.words, 'word', 'words') +
+        return '<li><span class="h-when muted">' + ui.when(a.ts) + '</span><span class="h-what"><b>' + esc(ui.qLabel(q, a.n)) + '</b> ' + esc(q ? q.ct : '') + ' · ' + ui.answerSize(a) +
           (a.tries ? ' <span class="pill bad small">failed ' + a.tries + '×</span>' : '') + (a.lease > Date.now() ? ' <span class="pill plain small">being marked</span>' : '') + '</span>' +
           '<button class="btn small ghost" data-act="review" data-id="' + esc(a.id) + '" data-from="parent">Open</button></li>';
       }).join('') + '</ul>'
@@ -260,7 +260,7 @@
       }
       const a = r.a, q = BY_N[a.n];
       return '<li><span class="h-when muted">' + ui.when(a.ts) + '</span><span class="h-what"><b>' + esc(ui.qLabel(q, a.n)) + '</b> ' + esc(q ? q.ct : '') + (a.attempt > 1 ? ' · attempt ' + a.attempt : '') +
-        ' · ' + ui.plural(a.words, 'word', 'words') + '</span>' +
+        ' · ' + ui.answerSize(a) + '</span>' +
         (a.status === 'marked' ? ui.scorePill(a) + (a.mark.flags.length ? ' <span class="pill plain small">' + esc(a.mark.flags.join(', ').replace(/_/g, ' ')) + '</span>' : '') : '<span class="pill warn small">Waiting</span>') +
         '<button class="btn small ghost" data-act="review" data-id="' + esc(a.id) + '" data-from="parent">Open</button></li>';
     }).join('') + '</ul></section>';

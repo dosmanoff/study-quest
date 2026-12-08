@@ -230,6 +230,8 @@ node tools/bank.mjs check
 
 Ответы на past papers хранятся под номерами от 1001 и в статистику банка Unit 1 не входят.
 
+**Задания-рисунки** (break-even chart, decision tree, critical path diagram: command term Construct / Complete и в вопросе chart / diagram / tree) отвечаются фото: ученик рисует на бумаге, как на экзамене, и нажимает «Add photo» (до 3 фото, текст необязателен). Сайт уменьшает снимок до JPEG до ~650 КБ и сохраняет его отдельным документом той же коллекции Firestore (`families/<sha256("sqblob:" + код + ":" + id)>`, те же поля и правила, менять правила не нужно); в ответе хранятся только id фото. Проверка через API получает фото как изображения; `manual.mjs pending` сохраняет их файлами в `BQ_PHOTO_DIR` (по умолчанию временная папка) и пишет пути в поле `photos`. Для ответа с фото нет ограничения «слишком коротко».
+
 ```bash
 node tools/papers.mjs decrypt                # marker/papers.enc -> papers.json (нужен .bank-key)
 node tools/papers.mjs import 2025-05.json    # добавить или заменить экзамены (номера вопросов сохраняются)
@@ -245,7 +247,7 @@ BQ_FAMILY_CODES=XXXX-XXXX-XXXX node tools/papers.mjs check
 node tests/business.test.mjs                 # задания и генераторы (по 1000 прогонов), парсер чисел, повторения, pending, merge, размер
 (cd marker && npm ci) && node tests/marker.test.mjs     # cleanMark, промпт, 200/429/500, плохой JSON, отказ, «ignore previous instructions», нет ключа, лимит, lease
 node build.mjs && node tests/business-ui.test.mjs       # браузер 380 px, тёмная и светлая темы: весь путь без ключа и с ключом
-node build.mjs && node tests/business-papers.test.mjs   # past papers: шифрование кодом семьи, темы 2.1 + 2.2, кейс, проверка, чужое устройство
+node build.mjs && node tests/business-papers.test.mjs   # past papers: шифрование кодом семьи, темы 2.1 + 2.2, кейс, фото рисунка, проверка, чужое устройство
 ```
 
 Без `BQ_BANK_KEY` тесты подставляют выдуманный mark scheme, поэтому идут и без секрета. Проверка задания и браузерный тест работают с имитациями Firestore и Claude, настоящий ключ не нужен.

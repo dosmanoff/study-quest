@@ -139,3 +139,14 @@ details.ms p + p { margin-top: 8px; }
 .case-h { font-size: 1rem; margin: 1em 0 0.4em; }
 .stem table.qt, .case-text table.qt { min-width: 0; }
 .stem table.qt td, .case-text table.qt td { overflow-wrap: anywhere; }
+
+/* photos of drawn answers */
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.photo-box { border: 1.5px dashed var(--biro); border-radius: var(--r-sm); background: var(--biro-soft); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.photo-box .eyebrow { margin: 0; }
+.photo-add { cursor: pointer; position: relative; }
+.photo-add:focus-within { outline: 3px solid var(--biro-soft); outline-offset: 2px; }
+.photos { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+.photo { margin: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 100%; }
+.photo img { display: block; max-width: 100%; max-height: 420px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: #fff; min-width: 80px; min-height: 60px; }
+details.ms .photos { margin: 8px 0; }

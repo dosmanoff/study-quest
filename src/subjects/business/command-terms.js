@@ -185,7 +185,7 @@
     },
     Construct: {
       ao: 4, what: 'Display information in a diagrammatic or logical form.',
-      tip: 'Lay it out clearly: headings, order, and the diagram described in words.',
+      tip: 'A chart or diagram: draw it on paper with a title, labelled axes and lines, to scale, and add a photo. A table or statement: lay it out with headings, every line labelled.',
       rule: 'The information must be presented in a clear, logical structure with each element correctly placed and labelled.',
     },
   };

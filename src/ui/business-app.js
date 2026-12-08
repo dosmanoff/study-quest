@@ -27,6 +27,7 @@
     clock: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     repeat: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
     star: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+    camera: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
     del: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11v12H9l-6-6z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>',
   };
 
@@ -135,6 +136,7 @@
     app.screen = { name: name, args: args || {} };
     doc.body.dataset.screen = name;
     screens[name](args || {});
+    loadPhotos();
     try { root.scrollTo(0, 0); } catch (e) { /* ignore */ }
     ui.chrome();
   };
@@ -147,6 +149,7 @@
     if (PASSIVE.indexOf(s.name) !== -1 || (s.name === 'parent' && ['progress', 'history'].indexOf(s.args.tab || 'progress') !== -1)) {
       const y = root.scrollY;
       screens[s.name](s.args);
+      loadPhotos();
       try { root.scrollTo(0, y); } catch (e) { /* ignore */ }
     }
     ui.chrome();
@@ -406,6 +409,110 @@
     app.screen = { name: 'quick-result', args: {} };
   }
 
+  /* ---------- photos of drawn answers ---------- */
+  // A break-even chart or decision tree is drawn on paper, as in the exam, and
+  // added as a photo: shrunk to a JPEG under ~650 kB and stored in its own
+  // document (SQ.sync.putBlob); the attempt keeps only the photo ids.
+
+  const photoCache = {};
+  function draftPhotos(n) { const p = SQ.storage.getMeta('draftp.' + n); return Array.isArray(p) ? p : []; }
+  function setDraftPhotos(n, ids) { SQ.storage.setMeta('draftp.' + n, ids && ids.length ? ids : null); }
+  function photoStrip(ids, removable) {
+    if (!ids || !ids.length) return '';
+    return '<div class="photos">' + ids.map(function (id, i) {
+      return '<figure class="photo"><img data-photo="' + esc(id) + '" alt="Photo ' + (i + 1) + ' of the drawing">' +
+        (removable ? '<button class="btn small ghost" data-act="photo-del" data-id="' + esc(id) + '">Remove</button>' : '') + '</figure>';
+    }).join('') + '</div>';
+  }
+  ui.photoStrip = photoStrip;
+  /** "120 words", "1 photo", "2 photos + 15 words" */
+  function answerSize(a) {
+    const w = plural(a.words, 'word', 'words');
+    return a.photos ? plural(a.photos.length, 'photo', 'photos') + (a.words ? ' + ' + w : '') : w;
+  }
+  ui.answerSize = answerSize;
+  function loadPhotos() {
+    if (!$screen) return;
+    Array.prototype.forEach.call($screen.querySelectorAll('img[data-photo]'), function (img) {
+      const id = img.getAttribute('data-photo');
+      if (photoCache[id]) { img.src = photoCache[id]; return; }
+      if (!SQ.sync.blobsAvailable()) { img.alt = 'The photo opens on a device connected to the family.'; return; }
+      SQ.sync.getBlob(id).then(function (t) {
+        if (t && /^data:image\/(jpeg|png|webp);base64,/.test(t)) { photoCache[id] = t; img.src = t; } else img.alt = 'Photo not found.';
+      }, function () { img.alt = 'The photo could not be loaded (offline?).'; });
+    });
+  }
+  ui.loadPhotos = loadPhotos;
+
+  /** Any phone photo -> JPEG data URL, longest side at most 1600 px, under ~650 kB. */
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      const src = root.URL.createObjectURL(file);
+      const img = new root.Image();
+      img.onload = function () {
+        root.URL.revokeObjectURL(src);
+        const w = img.naturalWidth, h = img.naturalHeight;
+        let scale = Math.min(1, 1600 / Math.max(w, h)), q = 0.78, out = '';
+        for (let i = 0; i < 8; i++) {
+          const c = doc.createElement('canvas');
+          c.width = Math.max(1, Math.round(w * scale));
+          c.height = Math.max(1, Math.round(h * scale));
+          const g = c.getContext('2d');
+          g.fillStyle = '#fff';
+          g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', q);
+          if (out.length < 650000) return resolve(out);
+          scale *= 0.8;
+          q = Math.max(0.5, q - 0.06);
+        }
+        reject(new Error('too big'));
+      };
+      img.onerror = function () { root.URL.revokeObjectURL(src); reject(new Error('not an image')); };
+      img.src = src;
+    });
+  }
+
+  function photoBox(q) {
+    const ids = draftPhotos(q.n);
+    if (!SQ.sync.blobsAvailable()) {
+      return '<div class="photo-box"><p class="eyebrow">Your drawing</p><p class="small">This answer is a drawing. Photos can be added only on a device connected to the family and online; until then, describe the drawing in words.</p></div>';
+    }
+    return '<div class="photo-box"><p class="eyebrow">Your drawing</p>' +
+      '<p class="small">Draw it on paper as in the exam (title, labels, to scale), then add a photo. Up to ' + BQ.MAX_PHOTOS + ' photos; add notes or workings below if you like.</p>' +
+      photoStrip(ids, true) +
+      (ids.length < BQ.MAX_PHOTOS ? '<label class="btn photo-add">' + ICON.camera + (ids.length ? 'Add another photo' : 'Add photo') +
+        '<input type="file" accept="image/*" id="photo-in" class="visually-hidden"></label>' : '') +
+      '<p class="muted small" id="photo-note" role="status"></p></div>';
+  }
+
+  function bindPhotoInput(q, args) {
+    const input = doc.getElementById('photo-in');
+    if (!input) return;
+    input.addEventListener('change', function () {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const note = doc.getElementById('photo-note');
+      const ta = doc.getElementById('ans');
+      if (ta) setDraft(q.n, ta.value);
+      note.textContent = 'Adding the photo…';
+      input.disabled = true;
+      const id = 'p' + U.uid();
+      shrink(file).then(function (data) {
+        return SQ.sync.putBlob(id, data).then(function () { photoCache[id] = data; });
+      }).then(function () {
+        const ids = draftPhotos(q.n);
+        ids.push(id);
+        setDraftPhotos(q.n, ids.slice(0, BQ.MAX_PHOTOS));
+        if (app.screen && app.screen.name === 'write') ui.show('write', { n: q.n, subs: args.subs, pp: args.pp });
+      }, function (e) {
+        input.disabled = false;
+        input.value = '';
+        note.textContent = /not an image/.test(e.message) ? 'That file is not a photo.' : 'The photo could not be saved. Check the internet connection and try again.';
+      });
+    });
+  }
+
   /* ---------- exam question ---------- */
 
   function draftKey(n) { return 'draft.' + n; }
@@ -434,9 +541,11 @@
         : '<div class="qbody">' + qHtml(q) + (q.any ? '<p class="muted small">Markscheme: ' + esc(q.any) + '.</p>' : '') + '</div>') +
       '<div class="ct-box"><p class="ct-name"><b>' + esc(q.ct) + '</b> <span class="muted small">AO' + ct.ao + '</span></p>' +
       '<p>' + esc(ct.what) + '</p><p class="ct-tip">' + esc(ct.tip) + '</p>' +
-      '<p class="muted small">Aim for roughly ' + wr[0] + '–' + wr[1] + ' words for ' + plural(q.marks, 'mark', 'marks') + '.</p></div>' +
-      '<label class="answer-box"><span class="eyebrow">Your answer</span>' +
-      '<textarea id="ans" rows="' + Math.min(18, 6 + q.marks) + '" spellcheck="true" placeholder="' + (BQ.brief(q) ? (q.ct === 'Calculate' ? 'Show every step of the working and the units…' : 'One short line per point…') : 'Write your answer in full sentences…') + '">' + esc(text) + '</textarea></label>' +
+      (BQ.drawing(q) ? '<p class="muted small">The marks are for the drawing; notes are optional.</p></div>'
+        : '<p class="muted small">Aim for roughly ' + wr[0] + '–' + wr[1] + ' words for ' + plural(q.marks, 'mark', 'marks') + '.</p></div>') +
+      (BQ.drawing(q) ? photoBox(q) : '') +
+      '<label class="answer-box"><span class="eyebrow">' + (BQ.drawing(q) ? 'Notes and workings' : 'Your answer') + '</span>' +
+      '<textarea id="ans" rows="' + Math.min(18, 6 + q.marks) + '" spellcheck="true" placeholder="' + (BQ.drawing(q) ? 'Optional: the figures you used, your workings…' : BQ.brief(q) ? (q.ct === 'Calculate' ? 'Show every step of the working and the units…' : 'One short line per point…') : 'Write your answer in full sentences…') + '">' + esc(text) + '</textarea></label>' +
       '<div class="ans-foot"><span class="small" id="wc"></span><span class="muted small" id="saved-note"></span></div>' +
       '<div class="actions"><button class="btn primary big" data-act="submit">Submit for marking</button>' +
       '<button class="btn ghost" data-act="' + (pp ? 'pp-next' : 'write-next') + '" data-subs="' + esc(subsAttr(args.subs)) + '" data-skip="' + q.n + '">Different question</button></div>' +
@@ -447,8 +556,8 @@
       const w = BQ.words(ta.value);
       const wc = doc.getElementById('wc');
       if (!wc) return;
-      wc.textContent = plural(w, 'word', 'words') + ' · aim for ' + wr[0] + '–' + wr[1];
-      wc.className = 'small ' + (w >= wr[0] ? 'ok-count' : 'muted');
+      wc.textContent = plural(w, 'word', 'words') + (BQ.drawing(q) ? ' · optional' : ' · aim for ' + wr[0] + '–' + wr[1]);
+      wc.className = 'small ' + (w >= wr[0] && !BQ.drawing(q) ? 'ok-count' : 'muted');
       if (save) {
         clearTimeout(t);
         t = setTimeout(function () {
@@ -460,6 +569,7 @@
       }
     };
     ta.addEventListener('blur', function () { if (doc.body.contains(ta) && ta.value.trim()) setDraft(q.n, ta.value); });
+    bindPhotoInput(q, args);
     ta.addEventListener('input', function () { upd(true); });
     upd(false);
     if (text) doc.getElementById('saved-note').textContent = 'Draft restored';
@@ -471,7 +581,8 @@
     if (!s || s.kind !== 'write') return;
     const q = BY_N[s.n], ta = doc.getElementById('ans');
     const text = ta.value.trim().slice(0, BQ.limits.MAX_TEXT);
-    if (BQ.words(text) < 3) { ui.toast('Write a bit more first'); ta.focus(); return; }
+    const photos = BQ.drawing(q) ? draftPhotos(q.n) : [];
+    if (BQ.words(text) < 3 && !photos.length) { ui.toast(BQ.drawing(q) ? 'Add a photo of your drawing first' : 'Write a bit more first'); ta.focus(); return; }
     if (status()[q.n].pending) return ui.show('saved', { id: status()[q.n].pending.id });
     const now = Date.now();
     const rec = {
@@ -479,8 +590,10 @@
       secs: Math.min(3600 * 2, Math.round((now - s.started) / 1000)), attempt: s.attempt,
       status: 'pending', mark: null, tries: 0, lease: 0, updatedAt: now,
     };
+    if (photos.length) rec.photos = photos.slice(0, BQ.MAX_PHOTOS);
     c.attempts.push(rec);
     setDraft(q.n, '');
+    setDraftPhotos(q.n, []);
     ui.commit();
     SQ.sync.flushNow();
     app.session = { kind: 'saved', subs: s.subs };
@@ -496,13 +609,13 @@
     const problem = c.marker && c.marker.lastError && /not set up/.test(c.marker.lastError);
     set('<section class="result"><div class="stamp wait" aria-hidden="true">' + ICON.clock + '</div>' +
       '<h1>Saved — waiting for marking</h1>' +
-      '<p class="lead">Your answer to ' + esc(qLabel(BY_N[a.n], a.n)) + ' (' + plural(a.words, 'word', 'words') + ') is saved. ' +
+      '<p class="lead">Your answer to ' + esc(qLabel(BY_N[a.n], a.n)) + ' (' + answerSize(a) + ') is saved. ' +
       (offline ? 'This device is offline right now; it will send the answer when it is back online. '
         : problem ? 'Marking isn’t switched on yet, so it will be marked as soon as it is. '
           : (BQ.config && BQ.config.marking === 'session' ? 'It is marked against the markscheme when your parent starts the marking, and every evening at about 21:15 at the latest. ' : 'It is marked against the markscheme, usually within half an hour. ')) +
       'Your score, feedback and the model answer appear here and on the home page once it is marked.</p>' +
       '<p class="muted small">Until then this answer doesn’t count in your scores, and this question won’t come up again.</p>' +
-      '<details class="ms"><summary>Your answer</summary><p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p></details>' +
+      '<details class="ms"' + (a.photos ? ' open' : '') + '><summary>Your answer</summary>' + photoStrip(a.photos) + (a.text ? '<p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p>' : '') + '</details>' +
       '<div class="actions"><button class="btn primary big" data-act="' + (args.pp || a.n >= PP_FIRST ? 'pp-next' : 'write-next') + '" data-subs="' + esc(subsAttr(args.subs)) + '">Next question</button>' +
       (args.pp || a.n >= PP_FIRST ? '<button class="btn big" data-act="papers">Past papers</button>' : '<button class="btn big" data-act="quick" data-subs="' + esc(subsAttr(args.subs)) + '">Quick check</button>') +
       '<button class="btn big ghost" data-act="home">Home</button></div></section>');
@@ -553,7 +666,8 @@
       (m.improve.length || m.better_sentence ? '<section class="p-sec"><h2>To get more marks</h2>' +
         (m.improve.length ? '<ol class="plain-list">' + m.improve.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
         (m.better_sentence ? '<div class="red-pen"><p class="eyebrow">A better sentence</p><p class="pen-note">' + esc(m.better_sentence) + '</p></div>' : '') + '</section>' : '') +
-      (a.text ? '<details class="ms"><summary>' + (args.from === 'parent' ? 'The answer' : 'Your answer') + ' (' + plural(a.words, 'word', 'words') + ')</summary><p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p></details>' : '') +
+      (a.text || a.photos ? '<details class="ms"' + (a.photos ? ' open' : '') + '><summary>' + (args.from === 'parent' ? 'The answer' : 'Your answer') + ' (' + answerSize(a) + ')</summary>' + photoStrip(a.photos) +
+        (a.text ? '<p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p>' : '') + '</details>' : '') +
       (rv ? '<details class="ms"><summary>Model answer from the markscheme</summary><p>' + esc(rv.ms) + '</p>' +
         (rv.notes && rv.notes.length ? '<p class="muted small">' + esc(rv.notes.join(' ')) + '</p>' : '') + '</details>' : '') +
       (others.length ? '<p class="muted small other-attempts">Other attempts: ' + others.map(function (x) {
@@ -573,7 +687,7 @@
       '<p class="eyebrow">' + esc(qLabel(q, a.n)) + (q.ct ? ' · ' + esc(q.ct) : '') + ' · ' + when(a.ts) + (a.attempt > 1 ? ' · attempt ' + a.attempt : '') + '</p>' +
       '<h1>Waiting for marking</h1>' + (a.tries ? '<p class="muted small">Marking failed ' + plural(a.tries, 'time', 'times') + ' so far.</p>' : '') + '</div></section>' +
       '<details class="qrecap" open><summary>Question</summary><div class="qbody">' + qBody(q) + '</div></details>' +
-      '<section class="p-sec"><h2>The answer (' + plural(a.words, 'word', 'words') + ')</h2><p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p></section>');
+      '<section class="p-sec"><h2>The answer (' + answerSize(a) + ')</h2>' + photoStrip(a.photos) + '<p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p></section>');
   };
 
   /* ---------- command terms ---------- */
@@ -626,11 +740,20 @@
     ui.show('write', { n: n, subs: subs });
   };
   actions.submit = function () { submitWritten(); };
+  actions['photo-del'] = function (el) {
+    const s = app.session;
+    if (!s || s.kind !== 'write') return;
+    const ta = doc.getElementById('ans');
+    if (ta) setDraft(s.n, ta.value);
+    setDraftPhotos(s.n, draftPhotos(s.n).filter(function (x) { return x !== el.dataset.id; }));
+    ui.show('write', { n: s.n, subs: s.subs, pp: s.pp });
+  };
   actions.review = function (el) { ui.show('review', { id: el.dataset.id, from: el.dataset.from || undefined }); };
   actions.rewrite = function (el) {
     const a = attemptById(el.dataset.id);
     if (!a) return;
     setDraft(a.n, '');
+    setDraftPhotos(a.n, a.photos || []);
     ui.show('write', { n: a.n, prefill: a.text, pp: a.n >= PP_FIRST });
   };
 

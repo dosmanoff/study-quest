@@ -10,6 +10,8 @@
 // Run it only where the output stays private (never in GitHub Actions):
 // "pending" prints the markscheme and the student's answers.
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadConfig, firestore, listPending, submitMark } from './lib.mjs';
 import { loadAll } from '../tools/papers.mjs';
 
@@ -24,7 +26,9 @@ const db = firestore(cfg);
 const bank = loadAll();
 
 if (cmd === 'pending') {
-  console.log(JSON.stringify(await listPending(db, codes, bank), null, 1));
+  // Photos of drawn answers are saved as files for the session to look at.
+  const photoDir = process.env.BQ_PHOTO_DIR || join(tmpdir(), 'bq-photos');
+  console.log(JSON.stringify(await listPending(db, codes, bank, { photoDir }), null, 1));
 } else {
   const items = JSON.parse(readFileSync(file, 'utf8'));
   for (const it of items) {

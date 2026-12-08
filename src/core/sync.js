@@ -128,6 +128,14 @@
       });
     }
 
+    function sha(text) {
+      const subtle = root.crypto && root.crypto.subtle;
+      if (!subtle || typeof TextEncoder === 'undefined') return Promise.reject(new Error('no-crypto'));
+      return subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+      });
+    }
+
     function url(id, params) {
       const q = [];
       if (cfg.apiKey) q.push('key=' + encodeURIComponent(cfg.apiKey));
@@ -181,6 +189,23 @@
         });
       },
       get: get,
+      /**
+       * Write-once side documents (e.g. a photo of a drawn answer): their own
+       * document families/<sha256("sqblob:" + code + ":" + key)>, same fields
+       * and rules as the family document, so only the family can find them.
+       */
+      putBlob: function (code, key, text) {
+        const body = { fields: { rev: { integerValue: '1' }, state: { stringValue: text }, updated: { integerValue: String(Date.now()) } } };
+        return sha('sqblob:' + code + ':' + key).then(function (id) { return fetchJson('PATCH', url(id, { 'currentDocument.exists': 'false' }), body, 60000); })
+          .then(function (r) { if (r.status !== 200) throw new Error('blob write failed: ' + r.status); return true; });
+      },
+      getBlob: function (code, key) {
+        return sha('sqblob:' + code + ':' + key).then(function (id) { return fetchJson('GET', url(id), null, 30000); }).then(function (r) {
+          if (r.status === 404) return null;
+          if (r.status !== 200 || !r.data || !r.data.fields) throw new Error('blob read failed: ' + r.status);
+          return r.data.fields.state ? r.data.fields.state.stringValue : null;
+        });
+      },
       put: function (code, baseRev, state) {
         const known = times[code];
         if (baseRev > 0 && !known) return asConflict(code); // learn the current copy first
@@ -380,6 +405,17 @@
 
   /** Send now (e.g. when the page is being hidden). */
   S.flushNow = function () { if (dirty) flush(); };
+
+  /** Can this device store side documents (photos)? Firestore only, in a family. */
+  S.blobsAvailable = function () { return !!(backend && backend.putBlob && S.family); };
+  S.putBlob = function (key, text) {
+    if (!S.blobsAvailable()) return Promise.reject(new Error('unavailable'));
+    return backend.putBlob(S.family, key, text);
+  };
+  S.getBlob = function (key) {
+    if (!S.blobsAvailable()) return Promise.reject(new Error('unavailable'));
+    return backend.getBlob(S.family, key);
+  };
 
   /** Start a new family on the server with this device's data. */
   S.createFamily = function () {
