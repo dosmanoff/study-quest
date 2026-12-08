@@ -189,6 +189,18 @@
         .sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
       marked.slice(0, Math.max(0, marked.length - 40)).forEach(function (a) { if (size > BUDGET) slim(a); });
     }
+    // 3) still too big (hundreds of questions, many tries each): older tries that are neither
+    //    the latest nor the best of their question go, oldest first; the score history of a
+    //    question is then its latest and best attempts.
+    if (size > BUDGET) {
+      const drop = {};
+      c.attempts.forEach(function (a) {
+        if (size <= BUDGET || keep[a.id]) return;
+        drop[a.id] = true;
+        size -= JSON.stringify(a).length + 1;
+      });
+      c.attempts = c.attempts.filter(function (a) { return !drop[a.id]; });
+    }
     return c;
   }
 

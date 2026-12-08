@@ -55,9 +55,9 @@ ok(QS.filter((q) => q.marks === 2 && q.ct === 'State').length >= 10, 'plenty of 
 const perUnit = {};
 QUICK.items.forEach((it) => { const u = it.sub[0]; perUnit[u] = (perUnit[u] || 0) + 1; });
 eq(perUnit['1'], 85, '85 Unit 1 quick items');
-ok(perUnit['2'] >= 80, 'Unit 2 quick items: ' + perUnit['2']);
-for (const s of BQ.SUBS.filter((x) => x.unit === '2')) ok(QUICK.items.filter((it) => it.sub === s.id).length >= 10, 'at least 10 items on ' + s.id);
-ok(QUICK.items.filter((it) => it.sub[0] === '2').every((it) => (!BQ.TOPICS[it.sub].hl || it.hl)), 'items on HL-only subtopics are HL');
+for (const u of ['2', '3', '4', '5']) ok(perUnit[u] >= 80, 'Unit ' + u + ' quick items: ' + perUnit[u]);
+for (const s of BQ.SUBS.filter((x) => x.unit !== '1')) ok(QUICK.items.filter((it) => it.sub === s.id).length >= 10, 'at least 10 items on ' + s.id);
+ok(QUICK.items.filter((it) => it.sub[0] !== '1').every((it) => (!BQ.TOPICS[it.sub].hl || it.hl)), 'items on HL-only subtopics are HL');
 ok(!QUICK.items.some((it) => it.sub[0] === '1' && /fixed or variable|dividend per share|average cost per unit/i.test(it.q)), 'no Unit 3 cost or dividend items in Unit 1');
 const ids = new Set();
 for (const it of QUICK.items) {
@@ -74,9 +74,12 @@ for (const g of QUICK.gens) {
     const m = g.make();
     if (!(typeof m.a === 'number' && Number.isFinite(m.a))) assert.fail(`${g.id} gave ${m.a} for: ${m.q}`);
     if (/NaN|undefined|Infinity/.test(m.q + m.steps.join(' '))) assert.fail(`${g.id} text: ${m.q} / ${m.steps}`);
-    // the answer is the number printed in bold at the end of the working, to the cent
-    const shown = BQ.parseNumber(/<b>([^<]+)<\/b>/.exec(m.steps[m.steps.length - 1])[1]);
-    if (!BQ.numberOk(shown, m.a)) assert.fail(`${g.id}: working shows ${shown}, answer ${m.a}`);
+    // the answer is the last number printed in bold in the working, to the cent
+    const bold = /<b>([^<]+)<\/b>/.exec(m.steps.filter((x) => x.includes('<b>')).pop())[1];
+    const shown = BQ.parseNumber(bold.replace(/\s*[a-z][a-z ()]*$/i, ''));
+    if (!BQ.numberOk(shown, m.a)) assert.fail(`${g.id}: working shows ${bold}, answer ${m.a}`);
+    if (!['$', '%', '', 'times', 'days', 'years', 'units', 'months', 'hours'].includes(m.unit == null ? '$' : m.unit)) assert.fail(`${g.id}: unit ${m.unit}`);
+    if (m.unit === '%' && !/%$/.test(bold.trim())) assert.fail(`${g.id}: % answer shown as ${bold}`);
   }
   checks++;
 }
@@ -253,7 +256,7 @@ const merged = SQ.storage.merge(fam, fam);
 const size = JSON.stringify(merged).length;
 ok(size < 800000, 'whole state fits in one Firestore document: ' + size);
 const mb = merged.children[0];
-eq(mb.attempts.length, QS.length * 4 + 1, 'every attempt is kept (old ones slimmed to their score)');
+ok(mb.attempts.length >= QS.length + 1, 'latest and best of every question kept, ' + mb.attempts.length + ' of ' + (QS.length * 4 + 1) + ' attempts');
 ok(mb.attempts.some((a) => a.slim) && mb.attempts.filter((a) => a.slim).every((a) => a.text === '' && a.mark && Number.isFinite(a.mark.score)), 'slimmed attempts keep their score');
 const stB = BQ.questionStatus(mb, QS, NOW);
 ok(QS.every((x) => stB[x.n].last && Number.isFinite(stB[x.n].last.mark.score)), 'every question keeps its latest mark');
