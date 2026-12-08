@@ -7,7 +7,7 @@
  *
  *   child = {
  *     id, createdAt, deletedAt, resetAt,
- *     settings: { childName, childPinHash, hl, sound, updatedAt },
+ *     settings: { childName, childPinHash, hl, sound, topics: ['2.1', …] (empty = all), updatedAt },
  *     attempts: [attempt],   // written answers to bank questions, every attempt kept
  *     quick:    [set],       // finished quick checks
  *     reveal:   { n: { ms, notes, at } },   // model answers, filled in by the marker
@@ -50,7 +50,7 @@
       createdAt: now,
       deletedAt: 0,
       resetAt: 0,
-      settings: { childName: name || '', childPinHash: null, hl: true, sound: true, updatedAt: now },
+      settings: { childName: name || '', childPinHash: null, hl: true, sound: true, topics: [], updatedAt: now },
       attempts: [],
       quick: [],
       reveal: {},
@@ -90,6 +90,7 @@
       childPinHash: s.childPinHash || null,
       hl: s.hl !== false,
       sound: s.sound !== false,
+      topics: (Array.isArray(s.topics) ? s.topics : []).map(String).filter(function (t) { return /^([1-5]\.[1-9]|toolkit|other)$/.test(t); }).slice(0, 40),
       updatedAt: num(s.updatedAt),
     };
     c.attempts = (Array.isArray(raw.attempts) ? raw.attempts : []).map(normAttempt).filter(Boolean);

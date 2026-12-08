@@ -69,9 +69,14 @@ for (const g of QUICK.gens) {
 const P = BQ.parseNumber;
 eq(P('1234'), 1234); eq(P('$1,234.50'), 1234.5); eq(P(' 12 345 '), 12345); eq(P('−86,000'), -86000);
 eq(P('-$5'), -5); eq(P('$-5'), -5); eq(P('–3.5'), -3.5); eq(P('.5'), 0.5); eq(P('+7'), 7); eq(P('2.'), 2);
-for (const bad of ['', 'abc', '1,23', '12a', '$', '1.2.3', '--4', '5%']) ok(Number.isNaN(P(bad)), 'rejects ' + bad);
+eq(P('12.5%'), 12.5); eq(P('12.5 %'), 12.5);
+for (const bad of ['', 'abc', '1,23', '12a', '$', '%', '1.2.3', '--4', '5%%']) ok(Number.isNaN(P(bad)), 'rejects ' + bad);
 ok(BQ.numberOk('2.505', 2.5), 'within 0.006'); ok(BQ.numberOk('2.506', 2.5), 'edge 0.006');
 ok(!BQ.numberOk('2.507', 2.5), 'outside 0.006'); ok(!BQ.numberOk('x', 2.5), 'not a number');
+ok(BQ.numberOk('12.5', 12.47, '%') && BQ.numberOk('12.5%', 12.47, '%'), 'percent rounded to 1 dp');
+ok(!BQ.numberOk('12.4', 12.47, '%') && !BQ.numberOk('12', 12.47, '%'), 'wrong rounding rejected');
+ok(!BQ.numberOk('1250.5', 1250.47, '$'), 'money: to the cent');
+ok(BQ.numberOk('3.8', 3.75, 'years') && BQ.numberOk('1.5', 1.53, 'times'), 'years / ratios to 1 dp');
 
 /* ---------- word ranges ---------- */
 const q = (n) => QS.find((x) => x.n === n);

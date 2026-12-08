@@ -52,7 +52,7 @@
       '<button class="btn primary big" type="submit">Connect this device</button>' +
       '<p class="muted small">The code and a ready link are on the first device: For parents → Devices.</p></form>';
     ui.set('<section class="panel setup"><p class="eyebrow">For parents</p><h1>Set up Business Quest</h1>' +
-      '<p class="muted">Practice for IB Business Management, Unit 1: quick checks marked instantly, and exam questions marked against the IB markscheme.</p>' +
+      '<p class="muted">Practice for IB Business Management, Units 1–5: quick checks marked instantly, and exam questions marked against the IB markscheme.</p>' +
       seg + (mode === 'join' ? formJoin : formNew) +
       (!syncOn ? '<p class="notice">Can’t reach the sync service right now, so progress will stay on this device until it can. Check the internet connection and reload to join an existing family. Written answers are only marked once this device syncs.</p>' : '') +
       '</section>');
@@ -221,7 +221,7 @@
       tile('Quick-check accuracy', s.quickAcc == null ? '—' : ui.pct(s.quickAcc), ui.plural(s.quickSets, 'set', 'sets') + ' · last 20 sets') +
       tile('This week', ui.plural(s.weekDays, 'day', 'days'), s.weekMinutes + ' min of practice') +
       tile('Waiting for marking', String(s.pending.length), s.pending.length ? 'not counted yet' : 'all marked') + '</div>';
-    const subRows = s.bySub.map(function (r) {
+    const subRows = s.bySub.filter(function (r) { return r.total || r.done; }).map(function (r) {
       return '<tr><td><button class="link" data-act="sub" data-sub="' + r.id + '">' + r.id + ' ' + esc(r.title) + '</button>' +
         (r.due || r.pend ? '<span class="muted small cell-sub">' + [r.due ? r.due + ' to review' : '', r.pend ? r.pend + ' waiting' : ''].filter(Boolean).join(' · ') + '</span>' : '') + '</td>' +
         '<td class="num">' + r.done + '/' + r.total + '</td><td>' + ui.meter(r.avg) + '</td></tr>';
@@ -270,7 +270,7 @@
     const c = kid();
     return '<section class="p-sec"><h2>Student</h2><form id="settings-form" class="form" novalidate>' +
       '<label class="field"><span>Name</span><input id="set-name" maxlength="30" value="' + esc(c.settings.childName) + '"></label>' +
-      '<label class="check"><input type="checkbox" id="set-hl"' + (c.settings.hl ? ' checked' : '') + '> <span>Higher Level: include HL questions (Q86–87) and expected-value calculations</span></label>' +
+      '<label class="check"><input type="checkbox" id="set-hl"' + (c.settings.hl ? ' checked' : '') + '> <span>Higher Level: include HL-only subtopics (2.5, 2.7, 3.6, 3.9, 4.3, 4.6, 5.3, 5.6–5.9), HL questions and calculations</span></label>' +
       '<label class="check"><input type="checkbox" id="set-sound"' + (c.settings.sound ? ' checked' : '') + '> <span>Sounds in quick checks</span></label>' +
       '<button class="btn primary" type="submit">Save</button></form></section>' +
       '<section class="p-sec"><h2>Parent PIN</h2><form id="pin-form" class="form inline" novalidate>' +

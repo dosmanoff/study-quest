@@ -101,20 +101,18 @@
 
   /* ---------- the student's choice of topics (this device) ---------- */
 
-  const openUnits = {}; // units opened by hand stay open while the list is re-drawn
-  doc.addEventListener('toggle', function (e) {
-    const d = e.target;
-    if (d && d.classList && d.classList.contains('unit-set')) openUnits[d.dataset.unit] = d.open;
-  }, true);
-
-  function chosen() { const t = SQ.storage.getMeta('pp-topics'); return Array.isArray(t) ? t : []; }
-  function setChosen(t) { SQ.storage.setMeta('pp-topics', t); }
+  function chosen() { return ui.topics(); }
   P.chosen = chosen;
 
   function inScope(q) { return BQ.inScope(q, ui.kid()); }
-  /** Parts for the chosen topics (all parts if none is chosen). */
-  function pool() {
+  /** Chosen topics that have past-paper parts (none: all parts). */
+  function usable() {
     const t = chosen();
+    return t.filter(function (id) { return P.qs.some(function (q) { return q.sub === id && inScope(q); }); });
+  }
+  P.usable = usable;
+  function pool() {
+    const t = usable();
     return P.qs.filter(function (q) { return inScope(q) && (!t.length || t.indexOf(q.sub) !== -1); });
   }
   P.pool = pool;
@@ -207,23 +205,10 @@
       }).join('') + '</section>';
       return ui.set(h);
     }
-    const n = counts(), t = chosen();
-    h += '<section class="pp-topics"><h2>Your topics</h2><p class="muted small">Open a unit and tick what you are studying now. Nothing ticked = all topics.</p>' +
-      BQ.UNITS.map(function (u) {
-        const subs = u.subs.filter(function (s) { return n[s.id]; });
-        if (!subs.length) return '';
-        const total = subs.reduce(function (a, s) { return a + n[s.id]; }, 0);
-        const ticked = subs.filter(function (s) { return t.indexOf(s.id) !== -1; }).length;
-        const isOpen = ticked > 0 || openUnits[u.id];
-        return '<details class="unit-set" data-unit="' + esc(u.id) + '"' + (isOpen ? ' open' : '') + '><summary><b>' + (u.id === 'T' ? '' : 'Unit ' + esc(u.id) + ': ') + esc(u.title) + '</b>' +
-          ' <span class="muted small">' + ui.plural(total, 'question', 'questions') + (ticked ? ' · ' + ticked + ' ticked' : '') + '</span></summary><div class="chips">' +
-          subs.map(function (s) {
-            const on = t.indexOf(s.id) !== -1;
-            return '<button class="chip-btn' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="pp-topic" data-sub="' + esc(s.id) + '">' +
-              (u.id === 'T' ? '' : '<b>' + esc(s.id) + '</b> ') + esc(s.title) + ' <span class="cnt">' + n[s.id] + '</span></button>';
-          }).join('') + '</div></details>';
-      }).join('') +
-      (t.length ? '<p><button class="link" data-act="pp-clear">Clear the choice</button></p>' : '') + '</section>';
+    const n = counts(), t = usable(), none = chosen().filter(function (id) { return t.indexOf(id) === -1; });
+    h += '<section class="pp-topics"><h2>Your topics</h2><p class="muted small">The same choice as on the home page. Open a unit and tick what you are studying now. Nothing ticked = all topics.</p>' +
+      ui.topicPicker(function (id) { return n[id] || 0; }, { cls: 'pp', noun: ['question', 'questions'] }) +
+      (none.length ? '<p class="muted small">No past-paper questions on ' + esc(none.join(', ')) + ' yet' + (t.length ? '' : ': showing all topics') + '.</p>' : '') + '</section>';
     const qs = pool();
     const left = qs.filter(function (q) { return !st[q.n].attempts.length; }).length;
     h += '<div class="actions"><button class="btn primary big" data-act="pp-next">' + ICON.pen + 'Answer a question</button></div>' +
@@ -256,16 +241,6 @@
   actions.papers = function (el) { app.session = null; ui.show('papers', { tab: el && el.dataset.tab }); };
   actions['pp-tab'] = function (el) { SQ.storage.setMeta('pp-tab', el.dataset.tab); ui.show('papers', { tab: el.dataset.tab }); };
   actions['pp-paper'] = function (el) { ui.show('paper', { id: el.dataset.id }); };
-  actions['pp-topic'] = function (el) {
-    const t = chosen(), s = el.dataset.sub, i = t.indexOf(s);
-    if (i === -1) t.push(s); else t.splice(i, 1);
-    t.sort();
-    setChosen(t);
-    const y = root.scrollY;
-    screens.papers({ tab: 'topics' });
-    try { root.scrollTo(0, y); } catch (e) { /* ignore */ }
-  };
-  actions['pp-clear'] = function () { setChosen([]); screens.papers({ tab: 'topics' }); };
   actions['pp-write'] = function (el) { ui.show('write', { n: Number(el.dataset.n), pp: true }); };
   /** Next part on the chosen topics: due for review, then not tried, then the oldest. */
   actions['pp-next'] = function (el) {

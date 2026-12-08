@@ -39,6 +39,7 @@
 .money { display: flex; align-items: center; flex: 1 1 200px; border: 1.5px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); padding-left: 14px; }
 .money:focus-within { border-color: var(--biro); box-shadow: 0 0 0 3px var(--biro-soft); }
 .money span { font-weight: 700; font-size: 1.3rem; color: var(--ink-2); }
+.money .unit-after { padding: 0 14px 0 6px; font-size: 1.05rem; white-space: nowrap; }
 .money input { border: 0 !important; box-shadow: none !important; font-size: 1.3rem; font-weight: 700; min-height: 54px; background: transparent; }
 .feedback.good { border-top-color: var(--tick); }
 .feedback.good .fb-title { color: var(--tick); }
@@ -150,3 +151,10 @@ details.ms p + p { margin-top: 8px; }
 .photo { margin: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 100%; }
 .photo img { display: block; max-width: 100%; max-height: 420px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: #fff; min-width: 80px; min-height: 60px; }
 details.ms .photos { margin: 8px 0; }
+
+/* your topics (home) */
+.topics-card { background: var(--surface); border-color: var(--rule); }
+.topics-card .bank-icon { background: var(--biro-soft); color: var(--biro); }
+.topic-now { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.unit-grid { margin-top: 10px; }
+.unit-grid > summary { padding: 10px 0; cursor: pointer; }
