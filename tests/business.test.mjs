@@ -41,13 +41,18 @@ ok(BQ.questionText(QS.find((q) => q.n === 113)).includes('B | Ready-to-drink ice
 ok(!BQ.hasCase(QS.find((q) => q.n === 101)) && BQ.hasCase(QS.find((q) => q.n === 103)) && BQ.hasCase(QS.find((q) => q.n === 114)), 'short exam items: no case vs case');
 ok(QS.filter((q) => q.marks === 2 && q.ct === 'State').length >= 10, 'plenty of exam-style State [2] items');
 
-eq(QUICK.items.length, 85, '85 quick items');
-eq(QUICK.gens.map((g) => g.id), ['g-av', 'g-ev'], 'only Unit 1 calculations: added value, HL decision tree');
-ok(!QUICK.items.some((it) => /fixed or variable|dividend per share|average cost per unit/i.test(it.q)), 'no Unit 3 cost or dividend items');
+const perUnit = {};
+QUICK.items.forEach((it) => { const u = it.sub[0]; perUnit[u] = (perUnit[u] || 0) + 1; });
+eq(perUnit['1'], 85, '85 Unit 1 quick items');
+ok(perUnit['2'] >= 80, 'Unit 2 quick items: ' + perUnit['2']);
+for (const s of BQ.SUBS.filter((x) => x.unit === '2')) ok(QUICK.items.filter((it) => it.sub === s.id).length >= 10, 'at least 10 items on ' + s.id);
+ok(QUICK.items.filter((it) => it.sub[0] === '2').every((it) => (!BQ.TOPICS[it.sub].hl || it.hl)), 'items on HL-only subtopics are HL');
+ok(!QUICK.items.some((it) => it.sub[0] === '1' && /fixed or variable|dividend per share|average cost per unit/i.test(it.q)), 'no Unit 3 cost or dividend items in Unit 1');
 const ids = new Set();
 for (const it of QUICK.items) {
   ok(!ids.has(it.id), 'unique id ' + it.id); ids.add(it.id);
   ok(BQ.SUBS.some((s) => s.id === it.sub), it.id + ' has a known subtopic');
+  ok(!it.fam || QUICK.items.filter((x) => x.fam === it.fam).length <= 6, it.id + ': classification set of at most 6');
   ok(Array.isArray(it.opts) && it.opts.length >= 2, it.id + ' has options');
   ok(Number.isInteger(it.a) && it.a >= 0 && it.a < it.opts.length, `${it.id}: answer ${it.a} within ${it.opts.length} options`);
   ok(typeof it.why === 'string' && it.why.length > 5, it.id + ' explains');
@@ -166,7 +171,11 @@ for (let i = 0; i < 200; i++) {
   const set = BQ.makeQuick(kid, QUICK, {});
   eq(set.length, 10, 'ten tasks');
   const nums = set.filter((t) => t.kind === 'num').length;
-  ok(nums === 1, '1 calculation, got ' + nums);
+  const nG = QUICK.gens.length;
+  ok(nums === Math.min(3, Math.round(nG / 2)), nums + ' calculations from ' + nG + ' generators');
+  const fams = {};
+  set.forEach((t) => { if (t.fam) fams[t.fam] = (fams[t.fam] || 0) + 1; });
+  ok(Object.values(fams).every((n) => n <= 2), 'at most 2 from one classification set');
   ok(new Set(set.filter((t) => t.kind !== 'num').map((t) => t.id)).size === set.filter((t) => t.kind !== 'num').length, 'no repeats');
 }
 kid.settings.hl = false;
@@ -183,6 +192,12 @@ for (let i = 0; i < 100; i++) {
   ok(set.slice(0, 3).every((t) => t.retry), 'missed items come first');
   ok(retry.every((t) => ['c10a', 'm2', 'm3', 'm4'].includes(t.id)), 'the right ones');
 }
+for (let i = 0; i < 50; i++) {
+  const set = BQ.makeQuick(child(), QUICK, { subs: ['2.1', '2.2'] });
+  ok(set.length === 10 && set.every((t) => t.sub === '2.1' || t.sub === '2.2'), 'topics 2.1 + 2.2 only');
+}
+const hlOff = child(); hlOff.settings.hl = false;
+for (let i = 0; i < 50; i++) ok(BQ.makeQuick(hlOff, QUICK, { subs: ['2.4', '2.5'] }).every((t) => t.sub === '2.4' && !t.hl), 'SL: no HL-only 2.5, no HL items');
 const only16 = BQ.makeQuick(child(), QUICK, { subs: ['1.6'] });
 ok(only16.length === 8 && only16.every((t) => t.sub === '1.6'), 'subtopic quick check uses what there is');
 
