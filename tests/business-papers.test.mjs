@@ -184,8 +184,23 @@ eq(await phone.$$eval('.unit-set[open]', (d) => d.map((x) => x.dataset.unit)), [
 ok((await phone.textContent('.unit-set[data-unit="2"] summary')).includes('2 ticked'));
 eq(await phone.$$eval('.q-list .level-row', (r) => r.length), 3, '2.1 + 2.2: three parts');
 eq(await phone.evaluate(() => window.BQ.pp.chosen()), ['2.1', '2.2'], 'choice remembered');
+ok(JSON.stringify(await phone.evaluate(() => window.SQ.storage.load())).includes('"topics":["2.1","2.2"]'), 'kept in the child settings (synced)');
 await noSideScroll(phone, 'past papers by topic');
 await shot(phone, 'p1-topics');
+await phone.click('.brand');
+await phone.waitForSelector('.topics-card');
+const card = await phone.textContent('.topics-card');
+ok(card.includes('2.1') && card.includes('2.2'), 'home shows the same topics');
+eq(await phone.$$eval('details.unit-grid[open]', (d) => d.map((x) => x.dataset.unit)), ['2'], 'home: only the unit with the chosen topics is open');
+await shot(phone, 'p1-home-topics');
+await phone.click('.modes [data-act="quick"]');
+await phone.waitForSelector('.quiz-label');
+ok((await phone.textContent('.quiz-label')).includes('2.1, 2.2'), 'quick check on the chosen topics');
+ok(/^2\.[12]$/.test((await phone.textContent('.qtext-card .ask')).replace(/^.*· /, '').trim()), 'a 2.1 / 2.2 task');
+await phone.click('[data-act="quick-stop"]');
+await phone.waitForSelector('.topics-card');
+await phone.click('.modes [data-act="papers"]');
+await phone.waitForSelector('.pp-topics');
 
 step('answer a 2.2 part with the case study above it');
 const nE = nOf(papers, '2024-05-P1-TZ1', '1(b)');

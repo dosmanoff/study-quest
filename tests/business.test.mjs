@@ -31,23 +31,39 @@ const plain = (x) => (x === undefined || typeof x === 'number' ? x : JSON.parse(
 const eq = (a, b, msg) => { assert.deepStrictEqual(plain(a), plain(b), msg); checks++; };
 
 /* ---------- the bank and the quick items ---------- */
-eq(QS.length, 123, '123 questions');
-eq(QS.reduce((s, q) => s + q.marks, 0), 521, '521 marks');
+const u1 = QS.filter((q) => q.n < 200);
+eq(u1.length, 123, '123 Unit 1 questions');
+eq(u1.reduce((s, q) => s + q.marks, 0), 521, '521 marks');
+for (const u of ['2', '3', '4', '5']) {
+  const qs = QS.filter((q) => q.sub[0] === u);
+  if (!qs.length) continue; // units are added one by one
+  ok(qs.every((q) => q.n > +u * 100 && q.n < +u * 100 + 100), 'Unit ' + u + ' numbered ' + u + '01–' + u + '99');
+  for (const s of BQ.SUBS.filter((x) => x.unit === u)) ok(qs.filter((q) => q.sub === s.id).length >= 8, 'at least 8 questions on ' + s.id);
+  ok(qs.filter((q) => q.marks === 10).length >= 4, 'Unit ' + u + ': ten-mark questions');
+  ok(qs.every((q) => BQ.CT[q.ct]), 'Unit ' + u + ': known command terms');
+  ok(qs.every((q) => !BQ.TOPICS[q.sub].hl || q.hl), 'Unit ' + u + ': HL-only subtopics are HL');
+}
+ok(new Set(QS.map((q) => q.n)).size === QS.length, 'numbers unique');
 ok(QS.every((q) => !('ms' in q) && !('pts' in q) && !('notes' in q)), 'no markscheme in the site');
 ok(QS.every((q) => BQ.CT[q.ct]), 'every command term is known');
-eq(QS.filter((q) => q.hl).map((q) => q.n), [86, 87, 122], 'HL questions');
+eq(QS.filter((q) => q.hl && q.n < 200).map((q) => q.n), [86, 87, 122], 'HL questions in Unit 1');
 ok(QS.filter((q) => BQ.hasCase(q)).length >= 5, 'cases are detected');
 ok(BQ.questionText(QS.find((q) => q.n === 113)).includes('B | Ready-to-drink iced teas sold in its own shops | €1.5m | +30%'), 'tables become text rows');
 ok(!BQ.hasCase(QS.find((q) => q.n === 101)) && BQ.hasCase(QS.find((q) => q.n === 103)) && BQ.hasCase(QS.find((q) => q.n === 114)), 'short exam items: no case vs case');
 ok(QS.filter((q) => q.marks === 2 && q.ct === 'State').length >= 10, 'plenty of exam-style State [2] items');
 
-eq(QUICK.items.length, 85, '85 quick items');
-eq(QUICK.gens.map((g) => g.id), ['g-av', 'g-ev'], 'only Unit 1 calculations: added value, HL decision tree');
-ok(!QUICK.items.some((it) => /fixed or variable|dividend per share|average cost per unit/i.test(it.q)), 'no Unit 3 cost or dividend items');
+const perUnit = {};
+QUICK.items.forEach((it) => { const u = it.sub[0]; perUnit[u] = (perUnit[u] || 0) + 1; });
+eq(perUnit['1'], 85, '85 Unit 1 quick items');
+for (const u of ['2', '3', '4', '5']) ok(perUnit[u] >= 80, 'Unit ' + u + ' quick items: ' + perUnit[u]);
+for (const s of BQ.SUBS.filter((x) => x.unit !== '1')) ok(QUICK.items.filter((it) => it.sub === s.id).length >= 10, 'at least 10 items on ' + s.id);
+ok(QUICK.items.filter((it) => it.sub[0] !== '1').every((it) => (!BQ.TOPICS[it.sub].hl || it.hl)), 'items on HL-only subtopics are HL');
+ok(!QUICK.items.some((it) => it.sub[0] === '1' && /fixed or variable|dividend per share|average cost per unit/i.test(it.q)), 'no Unit 3 cost or dividend items in Unit 1');
 const ids = new Set();
 for (const it of QUICK.items) {
   ok(!ids.has(it.id), 'unique id ' + it.id); ids.add(it.id);
   ok(BQ.SUBS.some((s) => s.id === it.sub), it.id + ' has a known subtopic');
+  ok(!it.fam || QUICK.items.filter((x) => x.fam === it.fam).length <= 6, it.id + ': classification set of at most 6');
   ok(Array.isArray(it.opts) && it.opts.length >= 2, it.id + ' has options');
   ok(Number.isInteger(it.a) && it.a >= 0 && it.a < it.opts.length, `${it.id}: answer ${it.a} within ${it.opts.length} options`);
   ok(typeof it.why === 'string' && it.why.length > 5, it.id + ' explains');
@@ -58,9 +74,12 @@ for (const g of QUICK.gens) {
     const m = g.make();
     if (!(typeof m.a === 'number' && Number.isFinite(m.a))) assert.fail(`${g.id} gave ${m.a} for: ${m.q}`);
     if (/NaN|undefined|Infinity/.test(m.q + m.steps.join(' '))) assert.fail(`${g.id} text: ${m.q} / ${m.steps}`);
-    // the answer is the number printed in bold at the end of the working, to the cent
-    const shown = BQ.parseNumber(/<b>([^<]+)<\/b>/.exec(m.steps[m.steps.length - 1])[1]);
-    if (!BQ.numberOk(shown, m.a)) assert.fail(`${g.id}: working shows ${shown}, answer ${m.a}`);
+    // the answer is the last number printed in bold in the working, to the cent
+    const bold = /<b>([^<]+)<\/b>/.exec(m.steps.filter((x) => x.includes('<b>')).pop())[1];
+    const shown = BQ.parseNumber(bold.replace(/\s*[a-z][a-z ()]*$/i, ''));
+    if (!BQ.numberOk(shown, m.a)) assert.fail(`${g.id}: working shows ${bold}, answer ${m.a}`);
+    if (!['$', '%', '', 'times', 'days', 'years', 'units', 'months', 'hours'].includes(m.unit == null ? '$' : m.unit)) assert.fail(`${g.id}: unit ${m.unit}`);
+    if (m.unit === '%' && !/%$/.test(bold.trim())) assert.fail(`${g.id}: % answer shown as ${bold}`);
   }
   checks++;
 }
@@ -69,9 +88,14 @@ for (const g of QUICK.gens) {
 const P = BQ.parseNumber;
 eq(P('1234'), 1234); eq(P('$1,234.50'), 1234.5); eq(P(' 12 345 '), 12345); eq(P('−86,000'), -86000);
 eq(P('-$5'), -5); eq(P('$-5'), -5); eq(P('–3.5'), -3.5); eq(P('.5'), 0.5); eq(P('+7'), 7); eq(P('2.'), 2);
-for (const bad of ['', 'abc', '1,23', '12a', '$', '1.2.3', '--4', '5%']) ok(Number.isNaN(P(bad)), 'rejects ' + bad);
+eq(P('12.5%'), 12.5); eq(P('12.5 %'), 12.5);
+for (const bad of ['', 'abc', '1,23', '12a', '$', '%', '1.2.3', '--4', '5%%']) ok(Number.isNaN(P(bad)), 'rejects ' + bad);
 ok(BQ.numberOk('2.505', 2.5), 'within 0.006'); ok(BQ.numberOk('2.506', 2.5), 'edge 0.006');
 ok(!BQ.numberOk('2.507', 2.5), 'outside 0.006'); ok(!BQ.numberOk('x', 2.5), 'not a number');
+ok(BQ.numberOk('12.5', 12.47, '%') && BQ.numberOk('12.5%', 12.47, '%'), 'percent rounded to 1 dp');
+ok(!BQ.numberOk('12.4', 12.47, '%') && !BQ.numberOk('12', 12.47, '%'), 'wrong rounding rejected');
+ok(!BQ.numberOk('1250.5', 1250.47, '$'), 'money: to the cent');
+ok(BQ.numberOk('3.8', 3.75, 'years') && BQ.numberOk('1.5', 1.53, 'times'), 'years / ratios to 1 dp');
 
 /* ---------- word ranges ---------- */
 const q = (n) => QS.find((x) => x.n === n);
@@ -136,7 +160,7 @@ const c2 = child();
 QS.forEach((x, i) => c2.attempts.push(attempt(x.n, NOW - DAY + i * 1000, x.marks))); // all full marks, recent
 eq(BQ.nextQuestion(c2, QS, { now: NOW }), 1, 'oldest practised next');
 c2.settings.hl = false;
-ok(BQ.stats(c2, QS, NOW).total === 120, 'HL off: 120 questions in scope');
+ok(BQ.stats(c2, QS, NOW).total === QS.filter((q) => !q.hl).length, 'HL off: SL questions in scope');
 
 /* ---------- statistics leave pending answers out ---------- */
 const s = BQ.stats(c, QS, NOW);
@@ -161,7 +185,11 @@ for (let i = 0; i < 200; i++) {
   const set = BQ.makeQuick(kid, QUICK, {});
   eq(set.length, 10, 'ten tasks');
   const nums = set.filter((t) => t.kind === 'num').length;
-  ok(nums === 1, '1 calculation, got ' + nums);
+  const nG = QUICK.gens.length;
+  ok(nums === Math.min(3, Math.round(nG / 2)), nums + ' calculations from ' + nG + ' generators');
+  const fams = {};
+  set.forEach((t) => { if (t.fam) fams[t.fam] = (fams[t.fam] || 0) + 1; });
+  ok(Object.values(fams).every((n) => n <= 2), 'at most 2 from one classification set');
   ok(new Set(set.filter((t) => t.kind !== 'num').map((t) => t.id)).size === set.filter((t) => t.kind !== 'num').length, 'no repeats');
 }
 kid.settings.hl = false;
@@ -178,6 +206,12 @@ for (let i = 0; i < 100; i++) {
   ok(set.slice(0, 3).every((t) => t.retry), 'missed items come first');
   ok(retry.every((t) => ['c10a', 'm2', 'm3', 'm4'].includes(t.id)), 'the right ones');
 }
+for (let i = 0; i < 50; i++) {
+  const set = BQ.makeQuick(child(), QUICK, { subs: ['2.1', '2.2'] });
+  ok(set.length === 10 && set.every((t) => t.sub === '2.1' || t.sub === '2.2'), 'topics 2.1 + 2.2 only');
+}
+const hlOff = child(); hlOff.settings.hl = false;
+for (let i = 0; i < 50; i++) ok(BQ.makeQuick(hlOff, QUICK, { subs: ['2.4', '2.5'] }).every((t) => t.sub === '2.4' && !t.hl), 'SL: no HL-only 2.5, no HL items');
 const only16 = BQ.makeQuick(child(), QUICK, { subs: ['1.6'] });
 ok(only16.length === 8 && only16.every((t) => t.sub === '1.6'), 'subtopic quick check uses what there is');
 
@@ -222,11 +256,22 @@ const merged = SQ.storage.merge(fam, fam);
 const size = JSON.stringify(merged).length;
 ok(size < 800000, 'whole state fits in one Firestore document: ' + size);
 const mb = merged.children[0];
-eq(mb.attempts.length, QS.length * 4 + 1, 'every attempt is kept (old ones slimmed to their score)');
+ok(mb.attempts.length >= QS.length + 1, 'latest and best of every question kept, ' + mb.attempts.length + ' of ' + (QS.length * 4 + 1) + ' attempts');
 ok(mb.attempts.some((a) => a.slim) && mb.attempts.filter((a) => a.slim).every((a) => a.text === '' && a.mark && Number.isFinite(a.mark.score)), 'slimmed attempts keep their score');
 const stB = BQ.questionStatus(mb, QS, NOW);
-ok(QS.every((x) => stB[x.n].last && !stB[x.n].last.slim && stB[x.n].last.text === long), 'the latest marked answer keeps its text and feedback');
-ok(QS.every((x) => !stB[x.n].best.slim), 'the best answer keeps its text');
+ok(QS.every((x) => stB[x.n].last && Number.isFinite(stB[x.n].last.mark.score)), 'every question keeps its latest mark');
+const recent = mb.attempts.filter((a) => a.status !== 'pending').sort((a, b) => b.ts - a.ts).slice(0, 40);
+ok(recent.every((a) => !a.slim && a.text === long), 'the 40 most recent marked answers keep their text and feedback');
+const rv = child();
+for (let n = 1; n <= 600; n++) rv.reveal[String(n)] = { ms: 'm'.repeat(800), notes: [], at: NOW - (700 - n) * 60000 };
+const famV = SQ.storage.blank(); famV.children.push(rv);
+const rvm = SQ.storage.merge(famV, famV).children[0];
+ok(JSON.stringify(rvm.reveal).length <= BQ.limits.REVEAL_BUDGET && rvm.reveal['600'] && !rvm.reveal['1'], 'model answers capped, the newest kept');
+const fewQ = child();
+QS.slice(0, 60).forEach((x) => { for (let k = 0; k < 4; k++) fewQ.attempts.push(attempt(x.n, NOW - (40 - k) * DAY + x.n, k % x.marks, { text: long, attempt: k + 1 })); });
+const famF = SQ.storage.blank(); famF.children.push(fewQ);
+const stF = BQ.questionStatus(SQ.storage.merge(famF, famF).children[0], QS, NOW);
+ok(QS.slice(0, 60).every((x) => !stF[x.n].last.slim && !stF[x.n].best.slim), '60 questions: latest and best answers all keep their text');
 ok(stB[1].pending && stB[1].pending.text === long, 'pending answers are never slimmed');
 eq(JSON.stringify(SQ.storage.merge(merged, fam)), JSON.stringify(merged), 'devices agree after slimming');
 

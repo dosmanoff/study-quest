@@ -50,14 +50,18 @@
       .replace(/[−–‒—]/g, '-')  // − – ‒ — typed as minus
       .replace(/\s+/g, '')
       .replace(/^(-?)\$/, '$1').replace(/^\$(-)/, '$1')
+      .replace(/%$/, '')
       .replace(/,(?=\d{3}(\D|$))/g, '');
     if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
     return parseFloat(t);
   };
   BQ.TOLERANCE = 0.006;
-  BQ.numberOk = function (given, answer) {
+  /** Exact to the cent; percentages, ratios and years may also be rounded to 1 dp (12.47 % -> 12.5). */
+  BQ.numberOk = function (given, answer, unit) {
     const v = typeof given === 'number' ? given : BQ.parseNumber(given);
-    return isFinite(v) && Math.abs(v - answer) <= BQ.TOLERANCE + 1e-9;
+    if (!isFinite(v)) return false;
+    if (Math.abs(v - answer) <= BQ.TOLERANCE + 1e-9) return true;
+    return unit != null && unit !== '$' && Math.abs(v * 10 - Math.round(v * 10)) < 1e-9 && Math.abs(v - Math.round(answer * 10) / 10) < 1e-9;
   };
 
   BQ.ratio = function (a) { return a && a.mark && a.mark.max ? a.mark.score / a.mark.max : 0; };
@@ -178,20 +182,20 @@
     const taken = {};
     missed.forEach(function (x) { taken[x.id] = true; });
 
-    // Unit 1 has few calculations (added value; HL decision trees), so one per set.
-    const gens = QUICK.gens.filter(ok);
+    // Calculations: about one for every two generators in scope, at most 3 per set.
+    const gens = shuffle(QUICK.gens.filter(ok), rand);
     const rest = [];
-    const nGen = gens.length ? Math.min(1, size - out.length) : 0;
+    const nGen = Math.max(0, Math.min(3, Math.round(gens.length / 2), size - out.length));
     for (let i = 0; i < nGen; i++) {
-      const g = gens[(i + Math.floor(rand() * gens.length)) % gens.length];
+      const g = gens[i];
       const made = g.make();
-      rest.push({ id: g.id, sub: g.sub, kind: 'num', q: made.q, a: made.a, steps: made.steps, unit: made.unit || '$' });
+      rest.push({ id: g.id, sub: g.sub, kind: 'num', q: made.q, a: made.a, steps: made.steps, unit: made.unit == null ? '$' : made.unit });
     }
     // Several "Which sector?" style items from one group in a row get dull: at most 2 per group.
     const fam = {};
     shuffle(QUICK.items.filter(function (x) { return ok(x) && !taken[x.id]; }), rand).forEach(function (x) {
       if (out.length + rest.length >= size) return;
-      const f = /^c/.test(x.id) ? x.id.replace(/[a-z]$/, '') : x.id;
+      const f = x.fam || (/^c/.test(x.id) ? x.id.replace(/[a-z]$/, '') : x.id);
       if ((fam[f] || 0) >= 2) return;
       fam[f] = (fam[f] || 0) + 1;
       rest.push(x);
@@ -257,7 +261,7 @@
       bySub: (BQ.SUBS || []).map(function (s) {
         const qs = scoped.filter(function (q) { return q.sub === s.id; });
         return {
-          id: s.id, title: s.title, total: qs.length,
+          id: s.id, title: s.title, unit: s.unit, hl: !!s.hl, total: qs.length,
           done: qs.filter(function (q) { return st[q.n].last; }).length,
           pend: qs.filter(function (q) { return st[q.n].pending; }).length,
           due: qs.filter(function (q) { return st[q.n].isDue; }).length,

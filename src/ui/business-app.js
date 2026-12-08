@@ -93,6 +93,68 @@
   function subTitle(id) { const s = BQ.SUBS.find(function (x) { return x.id === id; }); return s ? s.title : id; }
   function subsAttr(subs) { return subs && subs.length ? subs.join(',') : ''; }
   function subsArg(el) { const s = el.getAttribute('data-subs'); return s ? s.split(',') : null; }
+
+  /* ---------- the topics the student is doing in class (synced; empty = all) ---------- */
+
+  function topics() {
+    const c = kid();
+    if (!c) return [];
+    const old = SQ.storage.getMeta('pp-topics'); // first version kept the choice on the device only
+    if (Array.isArray(old)) {
+      SQ.storage.setMeta('pp-topics', null);
+      if (old.length && !c.settings.topics.length) setTopics(old.filter(function (t) { return BQ.TOPICS[t]; }));
+    }
+    return c.settings.topics.slice();
+  }
+  function setTopics(t) {
+    const c = kid();
+    c.settings.topics = t.slice().sort(function (a, b) { return topicOrder(a) - topicOrder(b); });
+    c.settings.updatedAt = Date.now();
+    ui.commit();
+  }
+  const TOPIC_IDS = Object.keys(BQ.TOPICS);
+  function topicOrder(t) { return TOPIC_IDS.indexOf(t); }
+  ui.topics = topics;
+  /** Topics to practise when a button does not name any: the chosen ones, if they have something. */
+  function chosenWith(has) {
+    const t = topics();
+    return t.length && t.some(has) ? t : null;
+  }
+
+  const openUnits = {}; // units opened by hand stay open while the list is re-drawn
+  // Only a click counts: 'toggle' also fires for a set drawn already open.
+  doc.addEventListener('click', function (e) {
+    const sm = e.target && e.target.closest && e.target.closest('summary');
+    const d = sm && sm.parentElement;
+    if (d && d.classList.contains('unit-set')) openUnits[d.dataset.cls + d.dataset.unit] = !d.open;
+  });
+  /**
+   * Units as collapsible sets of topic chips. count(id) -> number shown on the chip (0 hides it
+   * unless opts.all); a unit opens when it has a ticked topic or was opened by hand.
+   */
+  ui.topicPicker = function (count, opts) {
+    opts = opts || {};
+    const t = topics(), cls = opts.cls || 'tp';
+    return BQ.UNITS.map(function (u) {
+      const subs = u.subs.filter(function (s) { return count(s.id) || opts.all && u.id !== 'T'; });
+      if (!subs.length) return '';
+      const total = subs.reduce(function (a, s) { return a + count(s.id); }, 0);
+      const ticked = subs.filter(function (s) { return t.indexOf(s.id) !== -1; }).length;
+      const isOpen = ticked > 0 || openUnits[cls + u.id];
+      return '<details class="unit-set" data-cls="' + cls + '" data-unit="' + esc(u.id) + '"' + (isOpen ? ' open' : '') + '><summary><b>' + (u.id === 'T' ? '' : 'Unit ' + esc(u.id) + ': ') + esc(u.title) + '</b>' +
+        ' <span class="muted small">' + (opts.noun ? plural(total, opts.noun[0], opts.noun[1]) : '') + (ticked ? (opts.noun ? ' · ' : '') + ticked + ' ticked' : '') + '</span></summary><div class="chips">' +
+        subs.map(function (s) {
+          const on = t.indexOf(s.id) !== -1;
+          return '<button class="chip-btn' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="topic" data-sub="' + esc(s.id) + '">' +
+            (u.id === 'T' ? '' : '<b>' + esc(s.id) + '</b> ') + esc(s.title) + (s.hl ? ' <span class="chip">HL</span>' : '') + (opts.noun ? ' <span class="cnt">' + count(s.id) + '</span>' : '') + '</button>';
+        }).join('') + '</div></details>';
+    }).join('') + (t.length ? '<p><button class="link" data-act="topic-clear">Clear the choice</button></p>' : '');
+  };
+  function redraw() {
+    const y = root.scrollY;
+    screens[app.screen.name](app.screen.args);
+    try { root.scrollTo(0, y); } catch (e) { /* ignore */ }
+  }
   function attemptById(id) { const c = kid(); return c ? c.attempts.find(function (a) { return a.id === id; }) || null : null; }
   ui.attemptById = attemptById;
   /** Bank questions plus the past-paper parts once they are open. */
@@ -242,12 +304,16 @@
     SQ.storage.setMeta('seen', seen);
   }
 
+  const QUICK_N = {};
+  QUICK.items.forEach(function (it) { QUICK_N[it.sub] = (QUICK_N[it.sub] || 0) + 1; });
+  QUICK.gens.forEach(function (g) { QUICK_N[g.sub] = (QUICK_N[g.sub] || 0) + 1; });
+
   screens.home = function () {
     const c = kid();
     const st = BQ.stats(c, QS);
     const due = BQ.dueList(c, QS);
     const fresh = newMarks(c);
-    let html = '<section class="hello"><p class="eyebrow">IB Business Management · Unit 1</p><h1>Hi ' + esc(c.settings.childName || 'there') + '!</h1>' +
+    let html = '<section class="hello"><p class="eyebrow">IB Business Management</p><h1>Hi ' + esc(c.settings.childName || 'there') + '!</h1>' +
       '<p>' + (st.practised ? st.practised + ' of ' + st.total + ' exam questions practised' + (st.average != null ? ' · average ' + pct(st.average) : '') + '.' : 'Warm up with a quick check, or try a real exam question.') + '</p></section>';
     html += waitingNotice(c);
     if (fresh.length) {
@@ -260,26 +326,53 @@
     if (due.length) {
       html += '<section class="bank-card"><div class="bank-icon">' + ICON.repeat + '</div><div class="bank-text"><p class="eyebrow">Review due</p>' +
         '<p class="bank-mins"><b>' + plural(due.length, 'question', 'questions') + '</b> to look at again</p></div>' +
-        '<button class="btn primary" data-act="write-next" data-subs="">Start review</button></section>';
+        '<button class="btn primary" data-act="write-next" data-subs="" data-all="1">Start review</button></section>';
     }
+    const t = topics();
+    html += '<section class="bank-card topics-card"><div class="bank-icon">' + ICON.star + '</div><div class="bank-text"><p class="eyebrow">Your topics</p>' +
+      (t.length ? '<p class="topic-now">' + t.map(function (id) { return '<span class="chip">' + esc(BQ.TOPICS[id].unit === 'T' ? BQ.TOPICS[id].title : id) + '</span>'; }).join(' ') + '</p>' +
+        '<p class="muted small">Quick check, exam questions and past papers use these.</p>'
+        : '<p class="topic-now"><b>All topics</b></p><p class="muted small">Tick what you are doing in class, e.g. 2.1 and 2.2.</p>') +
+      '</div><button class="btn" data-act="topics">' + (t.length ? 'Change' : 'Choose') + '</button></section>';
     html += '<section class="modes">' +
       '<div class="challenge"><div class="ch-head"><div class="ch-icon">' + ICON.bolt + '</div><div><p class="eyebrow">10 questions · marked instantly</p><h2>Quick check</h2></div></div>' +
-      '<p class="rule">Key terms, sectors, Ansoff, integration, costs and short calculations. What you get wrong comes back first next time.</p>' +
+      '<p class="rule">Key terms, theories and short calculations on your topics. What you get wrong comes back first next time.</p>' +
       '<button class="btn big primary" data-act="quick" data-subs="">Start quick check</button></div>' +
       '<div class="challenge"><div class="ch-head"><div class="ch-icon pen">' + ICON.pen + '</div><div><p class="eyebrow">Written answer · marked against the markscheme</p><h2>Exam question</h2></div></div>' +
-      '<p class="rule">One question from the question bank. Write your answer; it is marked point by point against the IB markscheme, with feedback.</p>' +
+      '<p class="rule">One question on your topics. Write your answer; it is marked point by point against the IB markscheme, with feedback.</p>' +
       '<button class="btn big primary" data-act="write-next" data-subs="">Answer a question</button></div>' +
       (root.BQ_PAPERS_ENC ? '<div class="challenge"><div class="ch-head"><div class="ch-icon pen">' + ICON.star + '</div><div><p class="eyebrow">Real IB exams · all units</p><h2>Past papers</h2></div></div>' +
-        '<p class="rule">Questions from May 2024 – Nov 2025 papers. Pick the topics you are doing in class, e.g. 2.1 and 2.2, or a whole paper.</p>' +
+        '<p class="rule">Questions from May 2024 – Nov 2025 papers. Questions on your topics, or a whole paper.</p>' +
         '<button class="btn big primary" data-act="papers">Open past papers</button></div>' : '') + '</section>';
-    html += '<section class="learn"><div class="sec-head"><h2>Subtopics</h2><p class="muted">Practise one part of Unit 1.</p></div><div class="topic-grid">' +
-      st.bySub.map(function (s) {
-        return '<button class="topic-card" data-act="sub" data-sub="' + s.id + '"><span class="t-sub">Unit ' + s.id + '</span>' +
-          '<span class="t-title">' + esc(s.title) + '</span>' +
-          '<span class="t-meta">' + s.done + ' of ' + s.total + ' practised' + (s.pend ? ' · ' + s.pend + ' waiting' : '') + (s.due ? ' · ' + s.due + ' to review' : '') + '</span>' +
-          (s.avg != null ? ui.meter(s.avg) : '') + '</button>';
-      }).join('') + '</div></section>';
+    const byUnit = {};
+    st.bySub.forEach(function (s) { if (s.total || s.done || QUICK_N[s.id]) (byUnit[s.unit] = byUnit[s.unit] || []).push(s); });
+    html += '<section class="learn"><div class="sec-head"><h2>Subtopics</h2><p class="muted">Practise one part of a unit.</p></div>' +
+      BQ.UNITS.filter(function (u) { return byUnit[u.id]; }).map(function (u) {
+        const subs = byUnit[u.id];
+        const open = t.length ? subs.some(function (s) { return t.indexOf(s.id) !== -1; }) : u.id === '1';
+        return '<details class="unit-set unit-grid" data-cls="home" data-unit="' + esc(u.id) + '"' + (open || openUnits['home' + u.id] ? ' open' : '') + '><summary><b>Unit ' + esc(u.id) + ': ' + esc(u.title) + '</b></summary><div class="topic-grid">' +
+          subs.map(function (s) {
+            return '<button class="topic-card" data-act="sub" data-sub="' + s.id + '"><span class="t-sub">' + s.id + (s.hl ? ' · HL' : '') + '</span>' +
+              '<span class="t-title">' + esc(s.title) + '</span>' +
+              '<span class="t-meta">' + (s.total ? s.done + ' of ' + s.total + ' practised' : (QUICK_N[s.id] || 0) + ' quick-check tasks') + (s.pend ? ' · ' + s.pend + ' waiting' : '') + (s.due ? ' · ' + s.due + ' to review' : '') + '</span>' +
+              (s.avg != null ? ui.meter(s.avg) : '') + '</button>';
+          }).join('') + '</div></details>';
+      }).join('') + '</section>';
     set(html);
+  };
+
+  /* ---------- topics to practise ---------- */
+
+  screens.topics = function () {
+    const n = {};
+    QS.forEach(function (q) { n[q.sub] = (n[q.sub] || 0) + 1; });
+    Object.keys(QUICK_N).forEach(function (k) { n[k] = (n[k] || 0) + QUICK_N[k]; });
+    if (BQ.pp && BQ.pp.status === 'ready') BQ.pp.qs.forEach(function (q) { n[q.sub] = (n[q.sub] || 0) + 1; });
+    set('<button class="back" data-act="home">' + ICON.back + 'Home</button>' +
+      '<section class="topic-head"><p class="eyebrow">Quick check · exam questions · past papers</p><h1>Your topics</h1>' +
+      '<p class="muted">Open a unit and tick what you are doing in class now. Nothing ticked = all topics.</p></section>' +
+      '<section class="pp-topics">' + ui.topicPicker(function (id) { return n[id] || 0; }, { cls: 'set' }) + '</section>' +
+      '<div class="actions"><button class="btn primary" data-act="home">Done</button></div>');
   };
 
   /* ---------- subtopic ---------- */
@@ -313,10 +406,14 @@
     ui.show('quick');
   }
 
-  function fmtMoney(n) {
+  /** 1250 '$' -> $1,250 · 12.5 '%' -> 12.5% · 3.2 'years' -> 3.2 years */
+  function fmtNum(n, unit) {
+    unit = unit == null ? '$' : unit;
     const neg = n < 0, v = Math.abs(n);
-    return (neg ? '−' : '') + '$' + v.toLocaleString('en-US', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    const t = v.toLocaleString('en-US', { minimumFractionDigits: unit === '$' && v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    return (neg ? '−' : '') + (unit === '$' ? '$' + t : unit === '%' ? t + '%' : unit ? t + ' ' + unit : t);
   }
+  const UNIT_WORD = { '$': 'in dollars', '%': 'as a percentage' };
 
   screens.quick = function () {
     const s = app.session;
@@ -329,9 +426,10 @@
     }).join('');
     let body;
     if (it.kind === 'num') {
-      body = '<form class="num-form" id="num-form" novalidate><label class="money"><span aria-hidden="true">$</span>' +
-        '<input id="num" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Your answer in dollars" placeholder="your answer"' +
-        (s.answered ? ' disabled value="' + esc(r.given) + '"' : '') + '></label>' +
+      const unit = it.unit == null ? '$' : it.unit;
+      body = '<form class="num-form" id="num-form" novalidate><label class="money">' + (unit === '$' ? '<span aria-hidden="true">$</span>' : '') +
+        '<input id="num" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Your answer' + (UNIT_WORD[unit] ? ' ' + UNIT_WORD[unit] : unit ? ' in ' + esc(unit) : '') + '" placeholder="your answer"' +
+        (s.answered ? ' disabled value="' + esc(r.given) + '"' : '') + '>' + (unit && unit !== '$' ? '<span class="unit-after" aria-hidden="true">' + esc(unit) + '</span>' : '') + '</label>' +
         (s.answered ? '' : '<button class="btn primary big" type="submit">Check</button>') + '</form>';
     } else {
       body = '<div class="choices col">' + it.opts.map(function (o, i) {
@@ -343,7 +441,7 @@
     let fb = '';
     if (s.answered) {
       fb = '<div class="feedback' + (r.ok ? ' good' : '') + '" role="status"><div class="fb-head"><span class="fb-title">' + (r.ok ? 'Correct!' : 'Not quite') + '</span>' +
-        (it.kind === 'num' && !r.ok ? '<span class="fb-ans">You wrote <s>' + esc(r.given) + '</s> · answer <b>' + fmtMoney(it.a) + '</b></span>' : '') + '</div>' +
+        (it.kind === 'num' && !r.ok ? '<span class="fb-ans">You wrote <s>' + esc(r.given) + '</s> · answer <b>' + fmtNum(it.a, it.unit) + '</b></span>' : '') + '</div>' +
         (it.kind === 'num'
           ? '<div class="working"><p class="working-title">Working</p><ul class="work-lines">' + it.steps.map(function (x) { return '<li><span class="note">' + x + '</span></li>'; }).join('') + '</ul></div>'
           : '<p class="fb-sub">' + esc(it.why) + '</p>') +
@@ -368,7 +466,7 @@
     let ok;
     if (it.kind === 'num') {
       if (!isFinite(BQ.parseNumber(given))) { ui.toast('Type a number, for example 1,250.50'); return; }
-      ok = BQ.numberOk(given, it.a);
+      ok = BQ.numberOk(given, it.a, it.unit);
     } else {
       ok = given === it.a;
     }
@@ -400,7 +498,7 @@
     set('<section class="result"><div class="stamp' + (right >= s.list.length * 0.7 ? '' : ' bad') + '">' + right + '/' + s.list.length + '</div>' +
       '<h1>' + (right === s.list.length ? 'Perfect!' : right >= 8 ? 'Great work!' : right >= 5 ? 'Good effort' : 'Keep going') + '</h1>' +
       (wrong.length ? '<div class="review"><h2>To remember</h2><ul>' + wrong.map(function (w) {
-        return '<li><span class="rq">' + esc(w.it.q) + '</span><span class="ra"><b>' + (w.it.kind === 'num' ? fmtMoney(w.it.a) : esc(w.it.opts[w.it.a])) + '</b></span></li>';
+        return '<li><span class="rq">' + esc(w.it.q) + '</span><span class="ra"><b>' + (w.it.kind === 'num' ? fmtNum(w.it.a, w.it.unit) : esc(w.it.opts[w.it.a])) + '</b></span></li>';
       }).join('') + '</ul><p class="muted small">These come back first in your next quick check.</p></div>' : '') +
       '<div class="actions"><button class="btn primary big" data-act="quick" data-subs="' + esc(subsAttr(s.subs)) + '">Another quick check</button>' +
       '<button class="btn big" data-act="write-next" data-subs="' + esc(subsAttr(s.subs)) + '">Exam question</button>' +
@@ -713,7 +811,15 @@
   actions.home = function () { app.session = null; ui.show('home'); };
   actions.terms = function () { app.session = null; ui.show('terms'); };
   actions.sub = function (el) { app.session = null; ui.show('sub', { sub: el.dataset.sub }); };
-  actions.quick = function (el) { startQuick(subsArg(el)); };
+  actions.quick = function (el) { startQuick(subsArg(el) || chosenWith(function (id) { return QUICK_N[id]; })); };
+  actions.topics = function () { ui.show('topics'); };
+  actions.topic = function (el) {
+    const t = topics(), id = el.dataset.sub, i = t.indexOf(id);
+    if (i === -1) t.push(id); else t.splice(i, 1);
+    setTopics(t);
+    redraw();
+  };
+  actions['topic-clear'] = function () { setTopics([]); redraw(); };
   actions.choose = function (el) { const s = app.session; if (s && s.kind === 'quick' && !s.answered) answerQuick(Number(el.dataset.i)); };
   actions['quick-next'] = function () {
     const s = app.session;
@@ -732,7 +838,7 @@
   };
   actions.write = function (el) { ui.show('write', { n: Number(el.dataset.n), subs: subsArg(el) }); };
   actions['write-next'] = function (el) {
-    const subs = subsArg(el);
+    const subs = subsArg(el) || (el.dataset.all ? null : chosenWith(function (id) { return QS.some(function (q) { return q.sub === id; }); }));
     const skip = Number(el.dataset.skip) || null;
     let n = BQ.nextQuestion(kid(), QS, { subs: subs, skip: skip });
     if (!n && skip) n = BQ.nextQuestion(kid(), QS, { subs: subs });

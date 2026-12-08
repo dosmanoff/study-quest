@@ -8,7 +8,7 @@
   'use strict';
   const BQ = (root.BQ = root.BQ || {});
 
-  BQ.SUBS = [
+  const UNIT1 = [
     { id: '1.1', title: 'Introduction to business management' },
     { id: '1.2', title: 'Types of business entities' },
     { id: '1.3', title: 'Business objectives' },
@@ -19,7 +19,7 @@
 
   /** All units of the 2024 guide, for picking past-paper questions by topic. */
   BQ.UNITS = [
-    { id: '1', title: 'Introduction to business management', subs: BQ.SUBS },
+    { id: '1', title: 'Introduction to business management', subs: UNIT1 },
     { id: '2', title: 'Human resource management', subs: [
       { id: '2.1', title: 'Introduction to human resource management' },
       { id: '2.2', title: 'Organizational structure' },
@@ -66,6 +66,9 @@
   ];
   BQ.TOPICS = {};
   BQ.UNITS.forEach(function (u) { u.subs.forEach(function (s) { BQ.TOPICS[s.id] = { id: s.id, title: s.title, unit: u.id, hl: !!s.hl }; }); });
+  /** Every subtopic of Units 1–5 (quick checks, exam questions, progress tables). */
+  BQ.SUBS = [];
+  BQ.UNITS.forEach(function (u) { if (u.id !== 'T') u.subs.forEach(function (s) { BQ.SUBS.push(BQ.TOPICS[s.id]); }); });
   /** "2.1", "2.1 Introduction…", "Unit 2.1" -> "2.1"; toolkit tools -> "toolkit"; anything else -> "other". */
   BQ.topicId = function (t) {
     const s = String(t || '');

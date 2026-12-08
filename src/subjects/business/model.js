@@ -7,7 +7,7 @@
  *
  *   child = {
  *     id, createdAt, deletedAt, resetAt,
- *     settings: { childName, childPinHash, hl, sound, updatedAt },
+ *     settings: { childName, childPinHash, hl, sound, topics: ['2.1', …] (empty = all), updatedAt },
  *     attempts: [attempt],   // written answers to bank questions, every attempt kept
  *     quick:    [set],       // finished quick checks
  *     reveal:   { n: { ms, notes, at } },   // model answers, filled in by the marker
@@ -38,6 +38,7 @@
 
   const MAX_TEXT = 12000;     // characters in one answer
   const MAX_QUICK = 300;      // quick-check sets kept
+  const REVEAL_BUDGET = 200000; // characters of model answers kept on the devices
   const BUDGET = 600000;      // characters of attempts before old ones are slimmed
 
   function num(x) { return Number(x) || 0; }
@@ -50,7 +51,7 @@
       createdAt: now,
       deletedAt: 0,
       resetAt: 0,
-      settings: { childName: name || '', childPinHash: null, hl: true, sound: true, updatedAt: now },
+      settings: { childName: name || '', childPinHash: null, hl: true, sound: true, topics: [], updatedAt: now },
       attempts: [],
       quick: [],
       reveal: {},
@@ -90,6 +91,7 @@
       childPinHash: s.childPinHash || null,
       hl: s.hl !== false,
       sound: s.sound !== false,
+      topics: (Array.isArray(s.topics) ? s.topics : []).map(String).filter(function (t) { return /^([1-5]\.[1-9]|toolkit|other)$/.test(t); }).slice(0, 40),
       updatedAt: num(s.updatedAt),
     };
     c.attempts = (Array.isArray(raw.attempts) ? raw.attempts : []).map(normAttempt).filter(Boolean);
@@ -151,6 +153,15 @@
   /** Keep the stored copy small enough for one Firestore document. */
   function trimChild(c) {
     if (c.quick.length > MAX_QUICK) c.quick = c.quick.slice(-MAX_QUICK);
+    // Model answers: the oldest go first (the marking job writes one again on the next attempt).
+    let rs = JSON.stringify(c.reveal || {}).length;
+    if (rs > REVEAL_BUDGET) {
+      Object.keys(c.reveal).sort(function (a, b) { return (c.reveal[a].at || 0) - (c.reveal[b].at || 0) || Number(a) - Number(b); }).forEach(function (k) {
+        if (rs <= REVEAL_BUDGET) return;
+        rs -= JSON.stringify(c.reveal[k]).length + k.length + 4;
+        delete c.reveal[k];
+      });
+    }
     let size = JSON.stringify(c.attempts).length;
     if (size <= BUDGET) return c;
     // Protected: pending attempts, and the latest and best marked attempt of each question.
@@ -161,9 +172,7 @@
       if (!best[a.n] || ratio(a) > ratio(best[a.n])) best[a.n] = a;
     });
     Object.keys(latest).forEach(function (n) { keep[latest[n].id] = true; keep[best[n].id] = true; });
-    const candidates = c.attempts.filter(function (a) { return !keep[a.id] && !a.slim; }); // oldest first
-    for (let i = 0; i < candidates.length && size > BUDGET; i++) {
-      const a = candidates[i];
+    function slim(a) {
       const before = JSON.stringify(a).length;
       a.text = '';
       a.slim = true;
@@ -171,10 +180,31 @@
         application: { needed: false, met: false, comment: '' }, strengths: [], improve: [], better_sentence: '', flags: (a.mark.flags || []).slice(0, 3), model: a.mark.model || '', at: a.mark.at || 0 };
       size -= before - JSON.stringify(a).length;
     }
+    // 1) older attempts of each question, oldest first
+    c.attempts.filter(function (a) { return !keep[a.id] && !a.slim; }).forEach(function (a) { if (size > BUDGET) slim(a); });
+    // 2) with many questions practised that is not enough: the latest and best ones too,
+    //    oldest first, but the 40 most recent marked answers always keep their text and feedback
+    if (size > BUDGET) {
+      const marked = c.attempts.filter(function (a) { return a.status !== 'pending' && !a.slim; })
+        .sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+      marked.slice(0, Math.max(0, marked.length - 40)).forEach(function (a) { if (size > BUDGET) slim(a); });
+    }
+    // 3) still too big (hundreds of questions, many tries each): older tries that are neither
+    //    the latest nor the best of their question go, oldest first; the score history of a
+    //    question is then its latest and best attempts.
+    if (size > BUDGET) {
+      const drop = {};
+      c.attempts.forEach(function (a) {
+        if (size <= BUDGET || keep[a.id]) return;
+        drop[a.id] = true;
+        size -= JSON.stringify(a).length + 1;
+      });
+      c.attempts = c.attempts.filter(function (a) { return !drop[a.id]; });
+    }
     return c;
   }
 
   BQ.model = { blankChild: blankChild, normaliseChild: normaliseChild, mergeChild: mergeChild, trimChild: trimChild };
-  BQ.limits = { MAX_TEXT: MAX_TEXT, MAX_QUICK: MAX_QUICK, BUDGET: BUDGET };
+  BQ.limits = { MAX_TEXT: MAX_TEXT, MAX_QUICK: MAX_QUICK, BUDGET: BUDGET, REVEAL_BUDGET: REVEAL_BUDGET };
   SQ.model = BQ.model;
 })(typeof window !== 'undefined' ? window : globalThis);
