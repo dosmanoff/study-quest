@@ -10,7 +10,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { startFirestore, startClaude, markJson } from './helpers/mocks.mjs';
-import { drain, loadConfig, buildPrompt, cleanMark } from '../marker/lib.mjs';
+import { drain, loadConfig, buildPrompt, cleanMark, listPending, firestore, blobDocId, familyDocId, parseImage } from '../marker/lib.mjs';
+import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { merge, validate, siteFile, openSite, sitePart, bankQuestions, badHtml, normCode } from '../tools/papers.mjs';
 import { testBank } from './helpers/bank.mjs';
 
@@ -31,7 +33,8 @@ const session = { session: 'May 2024', papers: [
     case: { title: 'Made-up Ltd', blocks: ['[1] Made-up Ltd makes sails in Valencia.', '<table class="qt"><thead><tr><th>Year</th><th>Sales</th></tr></thead><tbody><tr><td>2023</td><td>$4m</td></tr></tbody></table>', '[Figure 1: sales rising. Data: 2022 $3m, 2023 $4m]'] },
     questions: [part('1(a)', 'Define', 2, '2.1'), part('1(b)', 'Explain', 4, '2.2 Organizational structure'), part('2', 'Discuss', 10, '1.5'), part('3', 'Calculate', 2, 'toolkit: decision tree')] },
   { id: '2024-05-P2-TZ1', session: 'May 2024', paper: 2, tz: 'TZ1', level: 'HL', minutes: 105, marks: 50, instructions: [], prerelease: [], case: { title: '', blocks: [] },
-    questions: [part('1(a)', 'Comment', 4, '3.5', { stem: ['Short case for question 1: sales < costs & more.'] }), part('1(b)', 'Outline', 2, '2.1')] },
+    questions: [part('1(a)', 'Comment', 4, '3.5', { stem: ['Short case for question 1: sales < costs & more.'] }), part('1(b)', 'Outline', 2, '2.1'),
+      part('2', 'Construct', 4, '5.5', { q: ['Construct a fully labelled break-even chart, to scale, for Made-up Ltd.'], stem: ['Fixed costs $40 000, price $20, variable cost $12.'] })] },
   { id: '2024-05-P3', session: 'May 2024', paper: 3, tz: '', level: 'HL', minutes: 75, marks: 25, instructions: [], prerelease: [], case: { title: 'A social enterprise', blocks: ['Resource 1 text.'] },
     questions: [part('3', 'Recommend', 17, 'synoptic: 2.4 and 4.2', { notes: ['Criterion A: knowledge 0–2', 'Criterion B: application 0–2'] })] },
 ] };
@@ -40,8 +43,8 @@ step('import keeps question numbers stable');
 let papers = merge([], [JSON.parse(JSON.stringify(session))]);
 validate(papers);
 const ns = papers.flatMap((p) => p.questions.map((q) => q.n));
-eq(ns.length, 7, 'seven parts');
-ok(ns.every((n) => n >= 1001) && new Set(ns).size === 7, 'n from 1001, unique');
+eq(ns.length, 8, 'eight parts');
+ok(ns.every((n) => n >= 1001) && new Set(ns).size === 8, 'n from 1001, unique');
 const again = JSON.parse(JSON.stringify(session));
 again.papers[0].questions.splice(1, 0, part('1(a)(ii)', 'State', 2, '2.1'));
 const p2 = merge(papers, [again]);
@@ -86,6 +89,21 @@ ok(e.ctx.includes('Made-up Ltd makes sails') && e.ctx.includes('2023 | $4m'), 'P
 eq(cm.ctx, '', 'Paper 2: the stimulus is in the question itself');
 eq(cm.q[0], 'Short case for question 1: sales < costs & more.');
 eq(c17.hl, true);
+
+step('drawn answers: which questions, prompt, no too-short cap');
+const loadBQ = (await import('../marker/lib.mjs')).loadCore().BQ;
+const draw = by('2', '2024-05-P2-TZ1');
+eq([loadBQ.drawing(draw), loadBQ.drawing(e), loadBQ.drawing(calc)], [true, false, false], 'break-even chart is a drawing');
+ok(loadBQ.drawing({ ct: 'Construct', q: ['Using Table 4, construct a fully labelled decision tree.'] }) && loadBQ.drawing({ ct: 'Complete', qq: ['(i) complete and label the critical path diagram'] }));
+ok(!loadBQ.drawing({ ct: 'Construct', q: ['Construct a statement of profit or loss for SP.'] }), 'a statement is typed, not drawn');
+ok(!loadBQ.drawing({ ct: 'Explain', q: ['(a) Construct a decision tree (describe it in words).', '(c) Explain whether the decision changes.'] }), 'a mixed question stays a written answer');
+const pdraw = buildPrompt(draw, '', { photos: 2 });
+ok(pdraw.user.includes('DRAWN ANSWER') && pdraw.user.includes('+ 2 photos of the drawing'), 'prompt tells about the photos');
+ok(!buildPrompt(draw, 'x').user.includes('DRAWN ANSWER'));
+eq(cleanMark({ score: 3 }, draw, '', 'test', { photos: 1 }).score, 3, 'a photo answer is not capped for few words');
+eq(cleanMark({ score: 3 }, draw, '', 'test').score, 0, 'without the photo it would be');
+eq(parseImage('data:image/jpeg;base64,QUJD'), { mime: 'image/jpeg', data: 'QUJD' });
+eq(parseImage('data:text/html;base64,QUJD'), null);
 
 step('prompt and marks');
 const pe = buildPrompt(e, 'An answer about Made-up Ltd and its structure.');
@@ -155,8 +173,8 @@ await phone.waitForFunction(() => window.BQ.pp.status === 'ready');
 await phone.click('.modes [data-act="papers"]');
 await phone.waitForSelector('.pp-topics');
 const chipSubs = await phone.$$eval('.chip-btn', (b) => b.map((x) => x.dataset.sub));
-eq(chipSubs, ['1.5', '2.1', '2.2', '3.5', 'toolkit', 'other'], 'only topics that have questions');
-eq(await phone.$$eval('.q-list .level-row', (r) => r.length), 7, 'nothing ticked: all parts');
+eq(chipSubs, ['1.5', '2.1', '2.2', '3.5', '5.5', 'toolkit', 'other'], 'only topics that have questions');
+eq(await phone.$$eval('.q-list .level-row', (r) => r.length), 8, 'nothing ticked: all parts');
 eq(await phone.$$eval('.unit-set[open]', (d) => d.length), 0, 'units start closed');
 await phone.click('.unit-set[data-unit="2"] summary');
 await phone.click('.chip-btn[data-sub="2.1"]');
@@ -217,6 +235,48 @@ eq((await phone.textContent('.mark-head .stamp')).trim(), '3/4');
 ok((await phone.textContent('.ms')).length > 0);
 ok(await phone.isVisible('.back[data-act="papers"]'), 'back to past papers');
 await shot(phone, 'p4-review');
+
+step('drawn answer: photo from the phone, no text, marked with the image');
+const nDraw = nOf(papers, '2024-05-P2-TZ1', '2');
+await phone.evaluate((n) => window.SQ.ui.show('write', { n, pp: true }), nDraw);
+await phone.waitForSelector('.photo-box');
+ok(await phone.isVisible('.photo-add'), 'Add photo button');
+ok((await phone.textContent('.answer-box .eyebrow')).includes('Notes and workings'));
+await phone.click('[data-act="submit"]');
+ok((await phone.textContent('#toast')).includes('Add a photo'), 'no submit without the photo or text');
+const pic = await phone.screenshot({ type: 'png' });
+await phone.setInputFiles('#photo-in', { name: 'chart.png', mimeType: 'image/png', buffer: pic });
+await phone.waitForSelector('.photo-box .photos img[src^="data:image/jpeg"]');
+await phone.setInputFiles('#photo-in', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a picture') });
+await phone.waitForFunction(() => /not a photo/.test(document.getElementById('photo-note').textContent));
+eq(await phone.$$eval('.photo-box .photos img', (i) => i.length), 1, 'one photo');
+await noSideScroll(phone, 'photo answer');
+await shot(phone, 'p6-photo');
+await phone.click('[data-act="submit"]');
+await phone.waitForSelector('.result .stamp.wait');
+ok((await phone.textContent('.lead')).includes('(1 photo)'), 'saved: 1 photo');
+await phone.waitForSelector('details.ms .photos img[src^="data:image/jpeg"]');
+await phone.waitForFunction(() => window.SQ.sync.status === 'ok');
+const pa = fsMock.state(familyDocId(CODE)).children[0].attempts.find((a) => a.n === nDraw);
+ok(pa && pa.photos && pa.photos.length === 1 && pa.words === 0, 'attempt keeps the photo id');
+ok(fsMock.docs.has(blobDocId(CODE, pa.photos[0])), 'photo stored in its own document');
+const blob = fsMock.docs.get(blobDocId(CODE, pa.photos[0])).fields.state.stringValue;
+ok(/^data:image\/jpeg;base64,/.test(blob) && blob.length < 650000, 'a JPEG under 650 kB');
+const dir = join(tmpdir(), 'bq-photos-test-' + Date.now());
+const pend2 = await listPending(firestore(cfg), [CODE], bankQuestions(papers), { photoDir: dir });
+const it = pend2.find((x) => x.n === nDraw);
+ok(it && it.photos.length === 1 && existsSync(it.photos[0]) && it.user.includes('DRAWN ANSWER'), 'manual marking gets the photo as a file');
+const r2 = await drain({ codes: [CODE], bank: mainBank.concat(bankQuestions(papers)), cfg, apiKey: 'test-key' });
+eq(r2.marked, 1, 'photo answer marked');
+const sent = claude.requests.at(-1).body.messages[0].content;
+ok(Array.isArray(sent) && sent[0].type === 'image' && sent[0].source.media_type === 'image/jpeg' && sent.at(-1).type === 'text', 'the image went to the marker');
+const done = fsMock.state(familyDocId(CODE)).children[0].attempts.find((a) => a.n === nDraw);
+eq([done.status, done.mark.score, done.mark.flags.includes('too_short'), done.photos.length], ['marked', 3, false, 1], 'marked 3/4, not capped, photo kept');
+await phone.goto(URL);
+await phone.waitForFunction(() => window.BQ.pp.status === 'ready');
+await phone.evaluate((id) => window.SQ.ui.show('review', { id }), done.id);
+await phone.waitForSelector('details.ms .photos img[src^="data:image/jpeg"]');
+await shot(phone, 'p7-photo-review');
 
 step('a device that is not in the family cannot open them');
 const other = await open('other', { colorScheme: 'light' });

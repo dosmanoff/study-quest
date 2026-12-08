@@ -13,7 +13,9 @@
  *     reveal:   { n: { ms, notes, at } },   // model answers, filled in by the marker
  *     marker:   { day, calls, lastRun, lastError, updatedAt }   // written by the marker
  *   }
- *   attempt = { id, n, ts, text, words, secs, attempt, status, mark, tries, lease, updatedAt, slim }
+ *   attempt = { id, n, ts, text, words, secs, attempt, status, mark, tries, lease, updatedAt, slim, photos }
+ *     photos: ids of photos of a drawn answer (break-even chart, decision tree...),
+ *             each in its own write-once document (SQ.sync.putBlob)
  *     status 'pending' -> waiting for marking (never counted anywhere)
  *            'marked'  -> mark = { score, max, band, points, command_term, application,
  *                                   strengths, improve, better_sentence, flags, model, at }
@@ -66,6 +68,10 @@
       tries: num(a.tries), lease: num(a.lease), updatedAt: num(a.updatedAt) || num(a.ts),
     };
     if (a.slim) out.slim = true;
+    if (Array.isArray(a.photos)) {
+      const ph = a.photos.filter(function (x) { return typeof x === 'string' && /^[a-z0-9]{6,40}$/i.test(x); }).slice(0, 3);
+      if (ph.length) out.photos = ph;
+    }
     return out;
   }
 

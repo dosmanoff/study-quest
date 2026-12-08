@@ -33,6 +33,17 @@
   BQ.brief = function (q) { return ['State', 'Calculate', 'Classify', 'Identify', 'Complete', 'Determine', 'Prepare'].indexOf(q.ct) !== -1; };
   BQ.wordsPerMark = function (q) { return BQ.brief(q) ? 2 : 5; };
 
+  /**
+   * Questions answered with a drawing (a break-even chart, decision tree,
+   * critical path diagram...): the student draws on paper and adds a photo.
+   */
+  BQ.drawing = function (q) {
+    if (['Construct', 'Complete', 'Draw', 'Label', 'Plot', 'Sketch'].indexOf(q.ct) === -1) return false;
+    const t = (q.qq || q.q || []).filter(function (l) { return l.indexOf('<table') !== 0; }).join(' ');
+    return /\b(construct|draw|sketch|plot|label)\w*\b/i.test(t) && /\b(chart|diagram|tree|graph|network|matrix|map)\b/i.test(t);
+  };
+  BQ.MAX_PHOTOS = 3;
+
   /** "$1,234.50", "−12", " 3 400 " -> number; NaN if it isn't one. */
   BQ.parseNumber = function (s) {
     const t = String(s == null ? '' : s).trim()
