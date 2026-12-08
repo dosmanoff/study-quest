@@ -56,7 +56,7 @@ export function loadBank(key) {
 
 /** What the site may show before marking: no markscheme, model answer or notes. */
 export function publicPart(bank) {
-  return bank.map((q) => ({ n: q.n, sub: q.sub, marks: q.marks, ct: q.ct, ao: q.ao, hl: !!q.hl, q: q.q, any: q.any || null }));
+  return bank.map((q) => ({ n: q.n, sub: q.sub, marks: q.marks, ct: q.ct, ao: q.ao, hl: !!q.hl, q: q.q, any: q.any || null, ...(typeof q.case === 'boolean' ? { case: q.case } : {}) }));
 }
 
 export function publicJs(bank) {

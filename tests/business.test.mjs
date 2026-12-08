@@ -31,11 +31,22 @@ const plain = (x) => (x === undefined || typeof x === 'number' ? x : JSON.parse(
 const eq = (a, b, msg) => { assert.deepStrictEqual(plain(a), plain(b), msg); checks++; };
 
 /* ---------- the bank and the quick items ---------- */
-eq(QS.length, 123, '123 questions');
-eq(QS.reduce((s, q) => s + q.marks, 0), 521, '521 marks');
+const u1 = QS.filter((q) => q.n < 200);
+eq(u1.length, 123, '123 Unit 1 questions');
+eq(u1.reduce((s, q) => s + q.marks, 0), 521, '521 marks');
+for (const u of ['2', '3', '4', '5']) {
+  const qs = QS.filter((q) => q.sub[0] === u);
+  if (!qs.length) continue; // units are added one by one
+  ok(qs.every((q) => q.n > +u * 100 && q.n < +u * 100 + 100), 'Unit ' + u + ' numbered ' + u + '01–' + u + '99');
+  for (const s of BQ.SUBS.filter((x) => x.unit === u)) ok(qs.filter((q) => q.sub === s.id).length >= 8, 'at least 8 questions on ' + s.id);
+  ok(qs.filter((q) => q.marks === 10).length >= 4, 'Unit ' + u + ': ten-mark questions');
+  ok(qs.every((q) => BQ.CT[q.ct]), 'Unit ' + u + ': known command terms');
+  ok(qs.every((q) => !BQ.TOPICS[q.sub].hl || q.hl), 'Unit ' + u + ': HL-only subtopics are HL');
+}
+ok(new Set(QS.map((q) => q.n)).size === QS.length, 'numbers unique');
 ok(QS.every((q) => !('ms' in q) && !('pts' in q) && !('notes' in q)), 'no markscheme in the site');
 ok(QS.every((q) => BQ.CT[q.ct]), 'every command term is known');
-eq(QS.filter((q) => q.hl).map((q) => q.n), [86, 87, 122], 'HL questions');
+eq(QS.filter((q) => q.hl && q.n < 200).map((q) => q.n), [86, 87, 122], 'HL questions in Unit 1');
 ok(QS.filter((q) => BQ.hasCase(q)).length >= 5, 'cases are detected');
 ok(BQ.questionText(QS.find((q) => q.n === 113)).includes('B | Ready-to-drink iced teas sold in its own shops | €1.5m | +30%'), 'tables become text rows');
 ok(!BQ.hasCase(QS.find((q) => q.n === 101)) && BQ.hasCase(QS.find((q) => q.n === 103)) && BQ.hasCase(QS.find((q) => q.n === 114)), 'short exam items: no case vs case');
@@ -146,7 +157,7 @@ const c2 = child();
 QS.forEach((x, i) => c2.attempts.push(attempt(x.n, NOW - DAY + i * 1000, x.marks))); // all full marks, recent
 eq(BQ.nextQuestion(c2, QS, { now: NOW }), 1, 'oldest practised next');
 c2.settings.hl = false;
-ok(BQ.stats(c2, QS, NOW).total === 120, 'HL off: 120 questions in scope');
+ok(BQ.stats(c2, QS, NOW).total === QS.filter((q) => !q.hl).length, 'HL off: SL questions in scope');
 
 /* ---------- statistics leave pending answers out ---------- */
 const s = BQ.stats(c, QS, NOW);
@@ -245,8 +256,19 @@ const mb = merged.children[0];
 eq(mb.attempts.length, QS.length * 4 + 1, 'every attempt is kept (old ones slimmed to their score)');
 ok(mb.attempts.some((a) => a.slim) && mb.attempts.filter((a) => a.slim).every((a) => a.text === '' && a.mark && Number.isFinite(a.mark.score)), 'slimmed attempts keep their score');
 const stB = BQ.questionStatus(mb, QS, NOW);
-ok(QS.every((x) => stB[x.n].last && !stB[x.n].last.slim && stB[x.n].last.text === long), 'the latest marked answer keeps its text and feedback');
-ok(QS.every((x) => !stB[x.n].best.slim), 'the best answer keeps its text');
+ok(QS.every((x) => stB[x.n].last && Number.isFinite(stB[x.n].last.mark.score)), 'every question keeps its latest mark');
+const recent = mb.attempts.filter((a) => a.status !== 'pending').sort((a, b) => b.ts - a.ts).slice(0, 40);
+ok(recent.every((a) => !a.slim && a.text === long), 'the 40 most recent marked answers keep their text and feedback');
+const rv = child();
+for (let n = 1; n <= 600; n++) rv.reveal[String(n)] = { ms: 'm'.repeat(800), notes: [], at: NOW - (700 - n) * 60000 };
+const famV = SQ.storage.blank(); famV.children.push(rv);
+const rvm = SQ.storage.merge(famV, famV).children[0];
+ok(JSON.stringify(rvm.reveal).length <= BQ.limits.REVEAL_BUDGET && rvm.reveal['600'] && !rvm.reveal['1'], 'model answers capped, the newest kept');
+const fewQ = child();
+QS.slice(0, 60).forEach((x) => { for (let k = 0; k < 4; k++) fewQ.attempts.push(attempt(x.n, NOW - (40 - k) * DAY + x.n, k % x.marks, { text: long, attempt: k + 1 })); });
+const famF = SQ.storage.blank(); famF.children.push(fewQ);
+const stF = BQ.questionStatus(SQ.storage.merge(famF, famF).children[0], QS, NOW);
+ok(QS.slice(0, 60).every((x) => !stF[x.n].last.slim && !stF[x.n].best.slim), '60 questions: latest and best answers all keep their text');
 ok(stB[1].pending && stB[1].pending.text === long, 'pending answers are never slimmed');
 eq(JSON.stringify(SQ.storage.merge(merged, fam)), JSON.stringify(merged), 'devices agree after slimming');
 

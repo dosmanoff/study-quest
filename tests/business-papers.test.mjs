@@ -191,7 +191,14 @@ await phone.click('.brand');
 await phone.waitForSelector('.topics-card');
 const card = await phone.textContent('.topics-card');
 ok(card.includes('2.1') && card.includes('2.2'), 'home shows the same topics');
+eq(await phone.$$eval('details.unit-grid[open]', (d) => d.map((x) => x.dataset.unit)), ['2'], 'home: only the unit with the chosen topics is open');
 await shot(phone, 'p1-home-topics');
+await phone.click('.modes [data-act="quick"]');
+await phone.waitForSelector('.quiz-label');
+ok((await phone.textContent('.quiz-label')).includes('2.1, 2.2'), 'quick check on the chosen topics');
+ok(/^2\.[12]$/.test((await phone.textContent('.qtext-card .ask')).replace(/^.*· /, '').trim()), 'a 2.1 / 2.2 task');
+await phone.click('[data-act="quick-stop"]');
+await phone.waitForSelector('.topics-card');
 await phone.click('.modes [data-act="papers"]');
 await phone.waitForSelector('.pp-topics');
 

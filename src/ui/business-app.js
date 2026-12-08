@@ -122,10 +122,12 @@
   }
 
   const openUnits = {}; // units opened by hand stay open while the list is re-drawn
-  doc.addEventListener('toggle', function (e) {
-    const d = e.target;
-    if (d && d.classList && d.classList.contains('unit-set')) openUnits[d.dataset.cls + d.dataset.unit] = d.open;
-  }, true);
+  // Only a click counts: 'toggle' also fires for a set drawn already open.
+  doc.addEventListener('click', function (e) {
+    const sm = e.target && e.target.closest && e.target.closest('summary');
+    const d = sm && sm.parentElement;
+    if (d && d.classList.contains('unit-set')) openUnits[d.dataset.cls + d.dataset.unit] = !d.open;
+  });
   /**
    * Units as collapsible sets of topic chips. count(id) -> number shown on the chip (0 hides it
    * unless opts.all); a unit opens when it has a ticked topic or was opened by hand.
