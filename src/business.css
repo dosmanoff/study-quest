@@ -115,3 +115,27 @@ details.ms p + p { margin-top: 8px; }
   .biz .stats .meter { width: 44px; margin-right: 0; }
   .biz .stats th, .biz .stats td { padding-left: 4px; padding-right: 4px; }
 }
+
+/* past papers */
+.pp-topics { display: flex; flex-direction: column; gap: 10px; }
+.unit-set { border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 10px 12px; margin: 0; min-width: 0; background: var(--surface); }
+.unit-set summary { cursor: pointer; min-height: 32px; }
+.unit-set[open] summary { margin-bottom: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-btn { font: inherit; font-size: 0.92rem; text-align: left; border: 1.5px solid var(--rule); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; min-height: 40px; cursor: pointer; max-width: 100%; }
+.chip-btn .cnt { color: var(--ink-3); font-size: 0.8rem; margin-left: 2px; }
+.chip-btn.on { border-color: var(--biro); background: var(--biro-soft); }
+.chip-btn.on .cnt { color: var(--ink-2); }
+.chip-btn:focus-visible { outline: 3px solid var(--biro-soft); outline-offset: 2px; }
+.paper-card { width: 100%; margin-bottom: 10px; }
+.sec-row { list-style: none; padding: 10px 0 0; }
+.case-box { border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--surface); padding: 10px 14px; margin: 0 0 12px; }
+.case-box summary { font-weight: 700; cursor: pointer; }
+.case-text { max-height: 60vh; overflow-y: auto; padding-top: 6px; overflow-wrap: anywhere; }
+.case-text p { margin: 0 0 0.7em; }
+.case-text .ln { display: inline-block; min-width: 2.2em; color: var(--ink-3); font-size: 0.8rem; }
+.figure-note { font-style: italic; color: var(--ink-2); background: var(--biro-soft); padding: 6px 10px; border-radius: var(--r-sm); }
+.stem { border-left: 3px solid var(--rule); padding-left: 12px; margin-bottom: 10px; color: var(--ink-2); }
+.case-h { font-size: 1rem; margin: 1em 0 0.4em; }
+.stem table.qt, .case-text table.qt { min-width: 0; }
+.stem table.qt td, .case-text table.qt td { overflow-wrap: anywhere; }

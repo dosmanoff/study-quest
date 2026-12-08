@@ -142,6 +142,7 @@ dist/pages/         для GitHub Pages и других хостингов бе�
 - **Quick check**: 10 заданий с мгновенной проверкой, около 7 тестов и 3 расчёта. Ошибки прошлого раза идут первыми, не больше 3 за сет.
 - **Exam question**: вопрос из банка, ответ пишется текстом. Перед ответом показываются command term, его требование, совет и ориентир по числу слов. Черновик сохраняется сам.
 - **Review due**: повторение по расписанию. Ниже 50% — через 1 день, ниже 80% — через 3 дня, при 80% и выше — 7, 14, 28 … дней, не больше 60.
+- **Past papers**: настоящие HL-экзамены May 2024 – Nov 2025 (Paper 1, 2, 3, все юниты). Ученик отмечает темы, которые сейчас проходит в школе (например, 2.1 и 2.2), и получает вопросы только по ним; можно открыть и целый экзамен. Над вопросом — кейс (Paper 1, ресурсы Paper 3) или стимул (Paper 2). Проверка та же: по официальному mark scheme, для Paper 3 Q3 (17 баллов) — по критериям A–D.
 - **Подтемы** и **Command terms** с markbands для вопросов на 10 баллов.
 - **For parents** (под PIN): плитки, таблицы по подтемам, по AO и по command term, «Needs work», история с каждым ответом и разбором, очередь на проверку, настройки (имя, HL), устройства, бэкап.
 
@@ -219,12 +220,32 @@ node tools/bank.mjs build                    # -> questions.js + marker/bank.enc
 node tools/bank.mjs check
 ```
 
+### Past papers: доступ только для семьи
+
+Тексты экзаменов — материал IB, поэтому открытыми они не лежат ни в репозитории, ни на сайте. Репозиторий и сайт остаются публичными (GitHub Pages бесплатно работает только с публичным репозиторием, и Study Quest тоже на нём):
+
+- `src/subjects/business/papers.json` — открытые экзамены и mark scheme, в git не попадает;
+- `src/subjects/business/papers.enc.js` — то, что видит сайт (без mark scheme), сжато и зашифровано AES-256-GCM. Ключ содержимого зашифрован отдельно для каждого кода семьи (PBKDF2-SHA256 от кода). Открыть может только устройство, подключённое к семье (оно и так хранит код для синхронизации). Детям ничего вводить не нужно; на чужом устройстве раздел просит подключить его к семье;
+- `marker/papers.enc` — полные экзамены с mark scheme, зашифрованы тем же `BQ_BANK_KEY`, что и банк; проверка берёт их оттуда.
+
+Ответы на past papers хранятся под номерами от 1001 и в статистику банка Unit 1 не входят.
+
+```bash
+node tools/papers.mjs decrypt                # marker/papers.enc -> papers.json (нужен .bank-key)
+node tools/papers.mjs import 2025-05.json    # добавить или заменить экзамены (номера вопросов сохраняются)
+BQ_FAMILY_CODES=XXXX-XXXX-XXXX node tools/papers.mjs build   # -> papers.enc.js + marker/papers.enc
+BQ_FAMILY_CODES=XXXX-XXXX-XXXX node tools/papers.mjs check
+```
+
+Если код семьи сменился или добавилась новая семья, `build` нужно запустить заново, иначе past papers на её устройствах не откроются.
+
 ### Тесты Business Quest
 
 ```bash
 node tests/business.test.mjs                 # задания и генераторы (по 1000 прогонов), парсер чисел, повторения, pending, merge, размер
 (cd marker && npm ci) && node tests/marker.test.mjs     # cleanMark, промпт, 200/429/500, плохой JSON, отказ, «ignore previous instructions», нет ключа, лимит, lease
 node build.mjs && node tests/business-ui.test.mjs       # браузер 380 px, тёмная и светлая темы: весь путь без ключа и с ключом
+node build.mjs && node tests/business-papers.test.mjs   # past papers: шифрование кодом семьи, темы 2.1 + 2.2, кейс, проверка, чужое устройство
 ```
 
 Без `BQ_BANK_KEY` тесты подставляют выдуманный mark scheme, поэтому идут и без секрета. Проверка задания и браузерный тест работают с имитациями Firestore и Claude, настоящий ключ не нужен.
@@ -322,6 +343,7 @@ src/subjects/business/      Business Quest: вопросы, quick check, command
 business/index.html         точка входа Business Quest
 marker/                     проверка письменных ответов Business Quest (GitHub Actions)
 tools/bank.mjs              шифрование банка вопросов Business Quest
+tools/papers.mjs            past papers Business Quest: шифрование кодом семьи и для проверки
 src/ui/                     экраны ребёнка (app.js) и родителя (parent.js), Business Quest (business-*.js), звуки
 src/config.js               настройки по умолчанию для новой семьи
 src/styles.css              оформление
