@@ -35,11 +35,13 @@ jobs:
       - name: Check Business Quest (logic and marking job)
         env:
           BQ_BANK_KEY: ${{ secrets.BQ_BANK_KEY }}
+          BQ_FAMILY_CODES: ${{ secrets.BQ_FAMILY_CODES }}
         run: |
           node tests/business.test.mjs
           python3 tests/business_ha_test.py
           (cd marker && npm ci --no-audit --no-fund)
           if [ -n "$BQ_BANK_KEY" ]; then node tools/bank.mjs check; fi
+          if [ -n "$BQ_BANK_KEY" ] && [ -n "$BQ_FAMILY_CODES" ]; then node tools/papers.mjs check; fi
           node tests/marker.test.mjs
       - name: Build
         run: node build.mjs

@@ -11,7 +11,7 @@
 //   BQ_FAMILY_CODES    family code(s) to mark, comma-separated
 // Optional overrides: BQ_MODEL, BQ_DAILY_LIMIT, BQ_EFFORT, BQ_FALLBACKS=off.
 import { loadConfig, drain } from './lib.mjs';
-import { loadBank } from '../tools/bank.mjs';
+import { loadAll } from '../tools/papers.mjs';
 
 const args = process.argv.slice(2);
 if (!args.includes('--drain')) {
@@ -29,7 +29,7 @@ if (cfg.apiMarking === false && !process.env.BQ_FORCE_API) {
   console.log('API marking is off (marker/config.json "apiMarking": false): answers are marked by a Claude Code session with marker/manual.mjs.');
   process.exit(0);
 }
-const bank = loadBank(); // throws without BQ_BANK_KEY
+const bank = loadAll(); // throws without BQ_BANK_KEY
 const apiKey = process.env.ANTHROPIC_API_KEY || '';
 console.log(`Business Quest marking: model ${cfg.model}, daily limit ${cfg.dailyLimit}, ${codes.length} family code(s)${apiKey ? '' : ', NO API KEY'}`);
 

@@ -11,7 +11,7 @@
 // "pending" prints the markscheme and the student's answers.
 import { readFileSync } from 'node:fs';
 import { loadConfig, firestore, listPending, submitMark } from './lib.mjs';
-import { loadBank } from '../tools/bank.mjs';
+import { loadAll } from '../tools/papers.mjs';
 
 const [cmd, file] = process.argv.slice(2);
 const codes = String(process.env.BQ_FAMILY_CODES || '').split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
@@ -21,7 +21,7 @@ if (!codes.length || !['pending', 'submit'].includes(cmd) || (cmd === 'submit' &
 }
 const cfg = loadConfig();
 const db = firestore(cfg);
-const bank = loadBank();
+const bank = loadAll();
 
 if (cmd === 'pending') {
   console.log(JSON.stringify(await listPending(db, codes, bank), null, 1));

@@ -30,7 +30,7 @@
    * features…" [2], a calculation, or picking a category for each item
    * (Classify, Identify). Words per mark for the too-short cap.
    */
-  BQ.brief = function (q) { return ['State', 'Calculate', 'Classify', 'Identify'].indexOf(q.ct) !== -1; };
+  BQ.brief = function (q) { return ['State', 'Calculate', 'Classify', 'Identify', 'Complete', 'Determine', 'Prepare'].indexOf(q.ct) !== -1; };
   BQ.wordsPerMark = function (q) { return BQ.brief(q) ? 2 : 5; };
 
   /** "$1,234.50", "−12", " 3 400 " -> number; NaN if it isn't one. */

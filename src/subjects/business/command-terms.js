@@ -17,6 +17,66 @@
     { id: '1.6', title: 'Multinational companies' },
   ];
 
+  /** All units of the 2024 guide, for picking past-paper questions by topic. */
+  BQ.UNITS = [
+    { id: '1', title: 'Introduction to business management', subs: BQ.SUBS },
+    { id: '2', title: 'Human resource management', subs: [
+      { id: '2.1', title: 'Introduction to human resource management' },
+      { id: '2.2', title: 'Organizational structure' },
+      { id: '2.3', title: 'Leadership and management' },
+      { id: '2.4', title: 'Motivation and demotivation' },
+      { id: '2.5', title: 'Organizational (corporate) culture', hl: true },
+      { id: '2.6', title: 'Communication' },
+      { id: '2.7', title: 'Industrial/employee relations', hl: true },
+    ] },
+    { id: '3', title: 'Finance and accounts', subs: [
+      { id: '3.1', title: 'Introduction to finance' },
+      { id: '3.2', title: 'Sources of finance' },
+      { id: '3.3', title: 'Costs and revenues' },
+      { id: '3.4', title: 'Final accounts' },
+      { id: '3.5', title: 'Profitability and liquidity ratio analysis' },
+      { id: '3.6', title: 'Debt/efficiency ratio analysis', hl: true },
+      { id: '3.7', title: 'Cash flow' },
+      { id: '3.8', title: 'Investment appraisal' },
+      { id: '3.9', title: 'Budgets', hl: true },
+    ] },
+    { id: '4', title: 'Marketing', subs: [
+      { id: '4.1', title: 'Introduction to marketing' },
+      { id: '4.2', title: 'Marketing planning' },
+      { id: '4.3', title: 'Sales forecasting', hl: true },
+      { id: '4.4', title: 'Market research' },
+      { id: '4.5', title: 'The seven Ps of the marketing mix' },
+      { id: '4.6', title: 'International marketing', hl: true },
+    ] },
+    { id: '5', title: 'Operations management', subs: [
+      { id: '5.1', title: 'Introduction to operations management' },
+      { id: '5.2', title: 'Operations methods' },
+      { id: '5.3', title: 'Lean management and quality management', hl: true },
+      { id: '5.4', title: 'Location' },
+      { id: '5.5', title: 'Break-even analysis' },
+      { id: '5.6', title: 'Production planning', hl: true },
+      { id: '5.7', title: 'Crisis management and contingency planning', hl: true },
+      { id: '5.8', title: 'Research and development', hl: true },
+      { id: '5.9', title: 'Management information systems', hl: true },
+    ] },
+    { id: 'T', title: 'Toolkit and whole-paper questions', subs: [
+      { id: 'toolkit', title: 'Business management toolkit' },
+      { id: 'other', title: 'Several units / conceptual' },
+    ] },
+  ];
+  BQ.TOPICS = {};
+  BQ.UNITS.forEach(function (u) { u.subs.forEach(function (s) { BQ.TOPICS[s.id] = { id: s.id, title: s.title, unit: u.id, hl: !!s.hl }; }); });
+  /** "2.1", "2.1 Introduction…", "Unit 2.1" -> "2.1"; toolkit tools -> "toolkit"; anything else -> "other". */
+  BQ.topicId = function (t) {
+    const s = String(t || '');
+    if (/^\s*toolkit/i.test(s)) return 'toolkit';
+    if (/^\s*(synoptic|conceptual)/i.test(s)) return 'other';
+    const m = /\b([1-5])\.([1-9])\b/.exec(s);
+    if (m && BQ.TOPICS[m[1] + '.' + m[2]]) return m[1] + '.' + m[2];
+    if (/toolkit|decision tree|swot|stepladder|force field|ansoff|steeple|gantt|critical path|porter|fishbone|boston|bcg|business plan|descriptive statistics|circular business|simple linear/i.test(s)) return 'toolkit';
+    return 'other';
+  };
+
   /*
    * what: the IB definition of the command term (what the question demands)
    * tip:  how to answer, shown to the student before writing
@@ -88,6 +148,41 @@
       tip: 'Show every step and the units ($). A wrong final number can still get method marks.',
       rule: 'Check every figure. Award method marks for correct working even when the final answer is wrong (own-figure rule: follow through a wrong figure correctly used later). Say exactly which step went wrong. A correct final answer with no working may lose method marks if the markscheme asks for working.',
     },
+    Comment: {
+      ao: 2, what: 'Give a judgment based on a given statement or result of a calculation.',
+      tip: 'Say what the figure or statement means for this business, with a reason, then give your judgment.',
+      rule: 'A judgment is needed, supported by a reason that uses the given figure or statement. Restating the figure without interpreting it earns little.',
+    },
+    Suggest: {
+      ao: 2, what: 'Propose a solution, hypothesis or other possible answer.',
+      tip: 'Give a realistic proposal for this business and say briefly why it would work.',
+      rule: 'Credit plausible proposals that fit the case, each supported by a brief reason.',
+    },
+    Examine: {
+      ao: 3, what: 'Consider an argument or concept in a way that uncovers the assumptions and interrelationships of the issue.',
+      tip: 'Look at it from more than one side, use the case, and finish with a judgement.',
+      rule: 'Treat like a balanced analysis: arguments on more than one side, applied to the case, with a supported judgement for the top band.',
+    },
+    Justify: {
+      ao: 3, what: 'Give valid reasons or evidence to support an answer or conclusion.',
+      tip: 'State your answer, then back it with reasons and evidence from the case.',
+      rule: 'Marks go to valid, case-based reasons that support the answer given.',
+    },
+    Complete: {
+      ao: 4, what: 'Add missing information or data to a table, diagram or account.',
+      tip: 'Fill in each missing figure or label; write them one per line, e.g. "Gross profit = $40 000".',
+      rule: 'Check each missing item; award the marks per correct item as the markscheme says. Own-figure rule applies.',
+    },
+    Determine: {
+      ao: 4, what: 'Obtain the only possible answer.',
+      tip: 'Give the answer with the working that leads to it.',
+      rule: 'Check the answer and the working; method marks as for Calculate.',
+    },
+    Prepare: {
+      ao: 4, what: 'Put information in the required format (for example a statement of profit or loss, a cash-flow forecast).',
+      tip: 'Use the standard layout with headings and every line labelled.',
+      rule: 'Check the layout and each figure as the markscheme says; own-figure rule applies.',
+    },
     Construct: {
       ao: 4, what: 'Display information in a diagrammatic or logical form.',
       tip: 'Lay it out clearly: headings, order, and the diagram described in words.',
@@ -120,7 +215,7 @@
   };
 
   /** Does the question give a case / context the answer must use? */
-  BQ.hasCase = function (q) { return CASE_RE.test(BQ.questionText(q)); };
+  BQ.hasCase = function (q) { return typeof q.case === 'boolean' ? q.case : CASE_RE.test(BQ.questionText(q)); };
 
   BQ.ct = function (name) { return BQ.CT[name] || BQ.CT.Explain; };
 })(typeof window !== 'undefined' ? window : globalThis);

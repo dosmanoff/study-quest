@@ -94,7 +94,27 @@
   function subsArg(el) { const s = el.getAttribute('data-subs'); return s ? s.split(',') : null; }
   function attemptById(id) { const c = kid(); return c ? c.attempts.find(function (a) { return a.id === id; }) || null : null; }
   ui.attemptById = attemptById;
-  function status() { return BQ.questionStatus(kid(), QS); }
+  /** Bank questions plus the past-paper parts once they are open. */
+  function allQs() { return BQ.pp && BQ.pp.qs.length ? QS.concat(BQ.pp.qs) : QS; }
+  function status() { return BQ.questionStatus(kid(), allQs()); }
+  const PP_FIRST = 1001;
+  /** "Q12", or "May 24 P1 TZ1 · Q2(a)" for a past-paper part. */
+  function qLabel(q, n) { return q && q.label ? q.label : n >= PP_FIRST ? 'Past paper Q' : 'Q' + n; }
+  ui.qLabel = qLabel;
+  /** A question for showing an attempt; a stand-in if a past paper is not open on this device. */
+  function qOf(n) {
+    return BY_N[n] || { n: n, sub: '', ct: '', marks: 0, ao: 1, stub: true,
+      q: [n >= PP_FIRST ? 'This past-paper question opens only on a device connected to the family.' : 'This question is no longer in the bank.'] };
+  }
+  /** Question text for recaps: past-paper parts keep their stimulus apart. */
+  function qBody(q) { return q.paperRef && ui.ppQuestion ? ui.ppQuestion(q) : qHtml(q); }
+  /** Past paper not opened yet (it opens in the background): wait, then show again. */
+  function waitPapers(n, again) {
+    if (n < PP_FIRST || BY_N[n] || !BQ.pp || ['idle', 'loading'].indexOf(BQ.pp.status) === -1) return false;
+    ui.show('loading');
+    BQ.pp.unlock().then(function () { if (app.screen && app.screen.name !== 'loading') return; again(); });
+    return true;
+  }
 
   ui.toast = function (msg) {
     let box = doc.getElementById('toast');
@@ -120,7 +140,7 @@
   };
 
   /** Re-render screens that only show data (not one being typed in). */
-  const PASSIVE = ['home', 'sub', 'saved', 'review'];
+  const PASSIVE = (ui.passive = ['home', 'sub', 'saved', 'review']);
   ui.refresh = function () {
     const s = app.screen;
     if (!s) return;
@@ -183,7 +203,7 @@
       '<main id="screen" class="screen" tabindex="-1"></main>' +
       '<footer class="foot"><button class="link" data-act="parent">For parents</button>' +
       '<button class="link" data-act="terms">Command terms</button>' +
-      '<span class="foot-note">IB Business Management · Unit 1</span></footer>' +
+      '<span class="foot-note">IB Business Management</span></footer>' +
       '</div>';
     $screen = doc.getElementById('screen');
     $who = rootEl.querySelector('.who');
@@ -231,7 +251,7 @@
       html += '<section class="bank-card marks-card"><div class="bank-icon">' + ICON.star + '</div><div class="bank-text"><p class="eyebrow">New marks</p>' +
         '<ul class="new-marks">' + fresh.slice(0, 4).map(function (a) {
           const q = BY_N[a.n];
-          return '<li><button class="link" data-act="review" data-id="' + esc(a.id) + '">Q' + a.n + ' · ' + esc(q ? q.ct : '') + '</button> ' + scorePill(a) + '</li>';
+          return '<li><button class="link" data-act="review" data-id="' + esc(a.id) + '">' + esc(qLabel(q, a.n)) + (q ? ' · ' + esc(q.ct) : '') + '</button> ' + scorePill(a) + '</li>';
         }).join('') + '</ul></div></section>';
     }
     if (due.length) {
@@ -245,7 +265,10 @@
       '<button class="btn big primary" data-act="quick" data-subs="">Start quick check</button></div>' +
       '<div class="challenge"><div class="ch-head"><div class="ch-icon pen">' + ICON.pen + '</div><div><p class="eyebrow">Written answer · marked against the markscheme</p><h2>Exam question</h2></div></div>' +
       '<p class="rule">One question from the question bank. Write your answer; it is marked point by point against the IB markscheme, with feedback.</p>' +
-      '<button class="btn big primary" data-act="write-next" data-subs="">Answer a question</button></div></section>';
+      '<button class="btn big primary" data-act="write-next" data-subs="">Answer a question</button></div>' +
+      (root.BQ_PAPERS_ENC ? '<div class="challenge"><div class="ch-head"><div class="ch-icon pen">' + ICON.star + '</div><div><p class="eyebrow">Real IB exams · all units</p><h2>Past papers</h2></div></div>' +
+        '<p class="rule">Questions from May 2024 – Nov 2025 papers. Pick the topics you are doing in class, e.g. 2.1 and 2.2, or a whole paper.</p>' +
+        '<button class="btn big primary" data-act="papers">Open past papers</button></div>' : '') + '</section>';
     html += '<section class="learn"><div class="sec-head"><h2>Subtopics</h2><p class="muted">Practise one part of Unit 1.</p></div><div class="topic-grid">' +
       st.bySub.map(function (s) {
         return '<button class="topic-card" data-act="sub" data-sub="' + s.id + '"><span class="t-sub">Unit ' + s.id + '</span>' +
@@ -391,7 +414,8 @@
 
   screens.write = function (args) {
     const c = kid(), q = BY_N[args.n];
-    if (!q) return ui.show('home');
+    if (!q) { if (waitPapers(args.n, function () { ui.show('write', args); })) return; return ui.show('home'); }
+    const pp = !!q.paperRef;
     const st = status()[q.n];
     if (st.pending) return ui.show('saved', { id: st.pending.id });
     const ct = BQ.ct(q.ct);
@@ -399,13 +423,15 @@
     const n = st.attempts.length + 1;
     if (args.prefill != null && !getDraft(q.n)) setDraft(q.n, args.prefill);
     const text = getDraft(q.n);
-    app.session = { kind: 'write', n: q.n, subs: args.subs || null, started: Date.now(), attempt: n };
-    set('<button class="back" data-act="' + (args.subs && args.subs.length === 1 ? 'sub" data-sub="' + esc(args.subs[0]) : 'home') + '">' + ICON.back + 'Back</button>' +
+    app.session = { kind: 'write', n: q.n, subs: args.subs || null, pp: pp, started: Date.now(), attempt: n };
+    set('<button class="back" data-act="' + (pp ? 'papers' : args.subs && args.subs.length === 1 ? 'sub" data-sub="' + esc(args.subs[0]) : 'home') + '">' + ICON.back + (pp ? 'Past papers' : 'Back') + '</button>' +
       '<section class="qpaper">' +
-      '<div class="q-meta"><span class="pill plain">' + esc(q.sub) + '</span><span class="pill plain">Q' + q.n + '</span>' +
+      '<div class="q-meta">' + (pp ? '<span class="pill plain">' + esc(qLabel(q)) + '</span>' + (q.sub !== 'other' ? '<span class="pill plain">' + esc(q.sub) + '</span>' : '')
+        : '<span class="pill plain">' + esc(q.sub) + '</span><span class="pill plain">Q' + q.n + '</span>') +
       '<span class="pill plain">' + plural(q.marks, 'mark', 'marks') + '</span><span class="pill ct">' + esc(q.ct) + '</span>' +
       (q.hl ? '<span class="pill warn">HL</span>' : '') + (n > 1 ? '<span class="pill plain">Attempt ' + n + '</span>' : '') + '</div>' +
-      '<div class="qbody">' + qHtml(q) + (q.any ? '<p class="muted small">Markscheme: ' + esc(q.any) + '.</p>' : '') + '</div>' +
+      (pp ? ui.ppContext(q) + '<div class="qbody">' + ui.ppQuestion(q) + '</div>'
+        : '<div class="qbody">' + qHtml(q) + (q.any ? '<p class="muted small">Markscheme: ' + esc(q.any) + '.</p>' : '') + '</div>') +
       '<div class="ct-box"><p class="ct-name"><b>' + esc(q.ct) + '</b> <span class="muted small">AO' + ct.ao + '</span></p>' +
       '<p>' + esc(ct.what) + '</p><p class="ct-tip">' + esc(ct.tip) + '</p>' +
       '<p class="muted small">Aim for roughly ' + wr[0] + '–' + wr[1] + ' words for ' + plural(q.marks, 'mark', 'marks') + '.</p></div>' +
@@ -413,7 +439,7 @@
       '<textarea id="ans" rows="' + Math.min(18, 6 + q.marks) + '" spellcheck="true" placeholder="' + (BQ.brief(q) ? (q.ct === 'Calculate' ? 'Show every step of the working and the units…' : 'One short line per point…') : 'Write your answer in full sentences…') + '">' + esc(text) + '</textarea></label>' +
       '<div class="ans-foot"><span class="small" id="wc"></span><span class="muted small" id="saved-note"></span></div>' +
       '<div class="actions"><button class="btn primary big" data-act="submit">Submit for marking</button>' +
-      '<button class="btn ghost" data-act="write-next" data-subs="' + esc(subsAttr(args.subs)) + '" data-skip="' + q.n + '">Different question</button></div>' +
+      '<button class="btn ghost" data-act="' + (pp ? 'pp-next' : 'write-next') + '" data-subs="' + esc(subsAttr(args.subs)) + '" data-skip="' + q.n + '">Different question</button></div>' +
       '</section>');
     const ta = doc.getElementById('ans');
     let t = null;
@@ -458,7 +484,7 @@
     ui.commit();
     SQ.sync.flushNow();
     app.session = { kind: 'saved', subs: s.subs };
-    ui.show('saved', { id: rec.id, subs: s.subs });
+    ui.show('saved', { id: rec.id, subs: s.subs, pp: s.pp });
   }
 
   screens.saved = function (args) {
@@ -470,15 +496,15 @@
     const problem = c.marker && c.marker.lastError && /not set up/.test(c.marker.lastError);
     set('<section class="result"><div class="stamp wait" aria-hidden="true">' + ICON.clock + '</div>' +
       '<h1>Saved — waiting for marking</h1>' +
-      '<p class="lead">Your answer to Q' + a.n + ' (' + plural(a.words, 'word', 'words') + ') is saved. ' +
+      '<p class="lead">Your answer to ' + esc(qLabel(BY_N[a.n], a.n)) + ' (' + plural(a.words, 'word', 'words') + ') is saved. ' +
       (offline ? 'This device is offline right now; it will send the answer when it is back online. '
         : problem ? 'Marking isn’t switched on yet, so it will be marked as soon as it is. '
           : (BQ.config && BQ.config.marking === 'session' ? 'It is marked against the markscheme when your parent starts the marking, and every evening at about 21:15 at the latest. ' : 'It is marked against the markscheme, usually within half an hour. ')) +
       'Your score, feedback and the model answer appear here and on the home page once it is marked.</p>' +
       '<p class="muted small">Until then this answer doesn’t count in your scores, and this question won’t come up again.</p>' +
       '<details class="ms"><summary>Your answer</summary><p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p></details>' +
-      '<div class="actions"><button class="btn primary big" data-act="write-next" data-subs="' + esc(subsAttr(args.subs)) + '">Next question</button>' +
-      '<button class="btn big" data-act="quick" data-subs="' + esc(subsAttr(args.subs)) + '">Quick check</button>' +
+      '<div class="actions"><button class="btn primary big" data-act="' + (args.pp || a.n >= PP_FIRST ? 'pp-next' : 'write-next') + '" data-subs="' + esc(subsAttr(args.subs)) + '">Next question</button>' +
+      (args.pp || a.n >= PP_FIRST ? '<button class="btn big" data-act="papers">Past papers</button>' : '<button class="btn big" data-act="quick" data-subs="' + esc(subsAttr(args.subs)) + '">Quick check</button>') +
       '<button class="btn big ghost" data-act="home">Home</button></div></section>');
   };
 
@@ -489,24 +515,26 @@
   screens.review = function (args) {
     const c = kid(), a = attemptById(args.id);
     if (!a) return ui.show('home');
-    const q = BY_N[a.n];
+    if (waitPapers(a.n, function () { ui.show('review', args); })) return;
+    const q = qOf(a.n), pp = a.n >= PP_FIRST;
     if (a.status !== 'marked') {
       if (args.from === 'parent') return screens.pendingView(args);
       return ui.show('saved', { id: a.id });
     }
     if (args.from !== 'parent') markSeen(a.id);
     const m = a.mark, p = BQ.ratio(a);
-    const st = status()[a.n];
+    const st = status()[a.n] || { marked: [a], best: a, pending: null };
     const others = st.marked.filter(function (x) { return x.id !== a.id; });
     const best = st.best && st.best.id !== a.id && BQ.ratio(st.best) > p ? st.best : null;
     const rv = c.reveal[String(a.n)];
     const ic = { hit: ICON.tick, partial: ICON.half, miss: ICON.cross };
     const back = args.from === 'parent'
       ? '<button class="back" data-act="parent-tab" data-tab="history">' + ICON.back + 'History</button>'
-      : '<button class="back" data-act="sub" data-sub="' + esc(q.sub) + '">' + ICON.back + esc(q.sub + ' ' + subTitle(q.sub)) + '</button>';
+      : pp ? '<button class="back" data-act="papers">' + ICON.back + 'Past papers</button>'
+        : '<button class="back" data-act="sub" data-sub="' + esc(q.sub) + '">' + ICON.back + esc(q.sub + ' ' + subTitle(q.sub)) + '</button>';
     set(back +
       '<section class="mark-head"><div class="stamp' + (p >= 0.5 ? '' : ' bad') + '">' + m.score + '/' + m.max + '</div><div class="mark-title">' +
-      '<p class="eyebrow">Q' + a.n + ' · ' + esc(q.ct) + ' · ' + when(a.ts) + (a.attempt > 1 ? ' · attempt ' + a.attempt : '') + '</p>' +
+      '<p class="eyebrow">' + esc(qLabel(q, a.n)) + (q.ct ? ' · ' + esc(q.ct) : '') + ' · ' + when(a.ts) + (a.attempt > 1 ? ' · attempt ' + a.attempt : '') + '</p>' +
       '<h1>' + headline(p) + '</h1>' +
       (m.band ? '<p class="band">Markband <b>' + esc(m.band) + '</b></p>' : '') +
       (best ? '<p class="muted small">Your best: <button class="link" data-act="review" data-id="' + esc(best.id) + '" data-from="' + esc(args.from || '') + '">' + best.mark.score + '/' + best.mark.max + '</button></p>' : '') +
@@ -514,7 +542,7 @@
       (a.slim ? '<p class="notice">Only the score of this older attempt is kept.</p>' : '') +
       (m.flags.indexOf('too_short') !== -1 ? '<p class="notice">The answer was very short for ' + plural(m.max, 'mark', 'marks') + ', so the score was capped. Aim for at least ' + BQ.wordRange(q)[0] + ' words.</p>' : '') +
       (m.flags.indexOf('instructions_in_answer') !== -1 ? '<p class="notice">Only the business content of the answer was marked: notes to the marker are ignored.</p>' : '') +
-      '<details class="qrecap"><summary>Question</summary><div class="qbody">' + qHtml(q) + '</div></details>' +
+      '<details class="qrecap"><summary>Question</summary><div class="qbody">' + qBody(q) + '</div></details>' +
       (m.points.length ? '<section class="p-sec"><h2>Markscheme points</h2><ul class="pts">' + m.points.map(function (x) {
         return '<li class="' + esc(x.status) + '"><span class="pt-ic" aria-label="' + esc(x.status) + '">' + (ic[x.status] || ICON.cross) + '</span><span><b>' + esc(x.point) + '</b>' +
           (x.note ? '<span class="pt-note">' + esc(x.note) + '</span>' : '') + '</span></li>';
@@ -532,19 +560,19 @@
         return '<button class="link" data-act="review" data-id="' + esc(x.id) + '" data-from="' + esc(args.from || '') + '">' + x.mark.score + '/' + x.mark.max + ' · ' + when(x.ts) + '</button>';
       }).join(' ') + '</p>' : '') +
       (args.from === 'parent' ? '' : '<div class="actions">' +
-        (p < 1 && !st.pending && !a.slim ? '<button class="btn primary big" data-act="rewrite" data-id="' + esc(a.id) + '">Improve and resubmit</button>' : '') +
+        (p < 1 && !st.pending && !a.slim && !q.stub ? '<button class="btn primary big" data-act="rewrite" data-id="' + esc(a.id) + '">Improve and resubmit</button>' : '') +
         (st.pending ? '<span class="pill warn">Attempt ' + st.pending.attempt + ' is waiting for marking</span>' : '') +
-        '<button class="btn big' + (p < 1 ? '' : ' primary') + '" data-act="write-next" data-subs="">Next question</button></div>'));
+        '<button class="btn big' + (p < 1 ? '' : ' primary') + '" data-act="' + (pp ? 'pp-next' : 'write-next') + '" data-subs="">Next question</button></div>'));
   };
 
   /** A parent opening an answer that is still waiting. */
   screens.pendingView = function (args) {
-    const a = attemptById(args.id), q = BY_N[a.n];
+    const a = attemptById(args.id), q = qOf(a.n);
     set('<button class="back" data-act="parent-tab" data-tab="history">' + ICON.back + 'History</button>' +
       '<section class="mark-head"><div class="stamp wait" aria-hidden="true">' + ICON.clock + '</div><div class="mark-title">' +
-      '<p class="eyebrow">Q' + a.n + ' · ' + esc(q.ct) + ' · ' + when(a.ts) + (a.attempt > 1 ? ' · attempt ' + a.attempt : '') + '</p>' +
+      '<p class="eyebrow">' + esc(qLabel(q, a.n)) + (q.ct ? ' · ' + esc(q.ct) : '') + ' · ' + when(a.ts) + (a.attempt > 1 ? ' · attempt ' + a.attempt : '') + '</p>' +
       '<h1>Waiting for marking</h1>' + (a.tries ? '<p class="muted small">Marking failed ' + plural(a.tries, 'time', 'times') + ' so far.</p>' : '') + '</div></section>' +
-      '<details class="qrecap" open><summary>Question</summary><div class="qbody">' + qHtml(q) + '</div></details>' +
+      '<details class="qrecap" open><summary>Question</summary><div class="qbody">' + qBody(q) + '</div></details>' +
       '<section class="p-sec"><h2>The answer (' + plural(a.words, 'word', 'words') + ')</h2><p class="yours">' + esc(a.text).replace(/\n/g, '<br>') + '</p></section>');
   };
 
@@ -603,7 +631,7 @@
     const a = attemptById(el.dataset.id);
     if (!a) return;
     setDraft(a.n, '');
-    ui.show('write', { n: a.n, prefill: a.text });
+    ui.show('write', { n: a.n, prefill: a.text, pp: a.n >= PP_FIRST });
   };
 
   /* ---------- boot ---------- */
@@ -653,7 +681,10 @@
     SQ.sync.init()
       .then(function (enabled) { return enabled && SQ.sync.family ? SQ.sync.pull() : null; })
       .catch(function () { return null; })
-      .then(function () { ui.enter({ join: join }); });
+      .then(function () {
+        ui.enter({ join: join });
+        if (BQ.pp && SQ.sync.family) BQ.pp.unlock(); // past papers open in the background
+      });
     // New marks arrive through sync: check often while answers are waiting.
     let last = Date.now();
     setInterval(function () {

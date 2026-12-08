@@ -71,23 +71,27 @@ export function buildPrompt(q, text) {
   const ct = BQ.ct(q.ct);
   const hasCase = BQ.hasCase(q);
   const words = BQ.words(text);
-  const lines = [
-    `QUESTION Q${q.n} (subtopic ${q.sub}, ${q.marks} marks, command term "${q.ct}", AO${q.ao}${q.hl ? ', HL only' : ''}):`,
+  const lines = [];
+  if (q.ctx) lines.push(`CASE STUDY from the IB paper ${q.paper} (the question refers to it):`, '<case>', q.ctx, '</case>', '');
+  lines.push(
+    `QUESTION ${q.paper ? `${q.paper} question ${q.num}` : `Q${q.n}`} (subtopic ${q.sub}, ${q.marks} marks, command term "${q.ct}", AO${q.ao}${q.hl ? ', HL only' : ''}):`,
     '<question>', BQ.questionText(q), '</question>',
     '',
     'OFFICIAL MARKSCHEME / MODEL ANSWER:', q.ms,
     '',
     `MARKSCHEME POINTS${q.any ? ` (${q.any}: credit any of these, up to the marks available)` : ''}:`,
     q.pts.map((p) => '- ' + p).join('\n'),
-  ];
+  );
   if (q.notes && q.notes.length) lines.push('', 'NOTES FOR THE EXAMINER: ' + q.notes.join(' '));
   lines.push('', `COMMAND TERM "${q.ct}": ${ct.what}`, `Rule for "${q.ct}": ${ct.rule}`, '');
   lines.push(hasCase
     ? 'CASE: this question has a case. Application to the case is needed: set "application.needed" to true, and a generic answer that does not use the case cannot get full marks.'
     : 'CASE: no case is given. Set "application.needed" to false; relevant real or invented examples are fine where the question asks for examples.');
-  if (q.marks >= 10) {
+  if (q.marks === 10) {
     lines.push('', 'MARKBANDS (10-mark question): first choose the band that best fits the whole answer, then the mark inside it. Put the band in "band".');
     BQ.MARKBANDS.forEach((b) => lines.push(`${b.band}: ${b.text}`));
+  } else if (q.marks > 10) {
+    lines.push('', `ASSESSMENT CRITERIA (${q.marks}-mark question): mark each criterion in the examiner notes separately and add them up. Give one "points" entry per criterion, e.g. point "Criterion A: knowledge (2/2)". Put null in "band".`);
   } else {
     lines.push('', 'Use the markscheme points and their marks. Put null in "band".');
   }
@@ -137,7 +141,7 @@ export function cleanMark(m, q, text, model) {
   }
   if (looksLikeInstructions(text) && flags.indexOf('instructions_in_answer') === -1) flags.push('instructions_in_answer');
   let band = null;
-  if (q.marks >= 10) {
+  if (q.marks === 10) {
     const b = BQ.MARKBANDS.find((x) => {
       const r = x.band.split('–').map(Number);
       return score >= r[0] && score <= (r[1] === undefined ? r[0] : r[1]);

@@ -12,3 +12,7 @@ api/data/*.tmp
 # stay off GitHub (see tools/bank.mjs). Only marker/bank.enc is committed.
 src/subjects/business/bank.json
 .bank-key
+
+# Business Quest past papers (IB copyright): only the encrypted files are
+# committed (see tools/papers.mjs).
+src/subjects/business/papers.json
